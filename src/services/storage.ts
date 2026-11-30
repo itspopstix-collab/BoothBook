@@ -4,6 +4,7 @@ import {
   getActiveBackend,
   getPendingOrdersCount,
   isOnline,
+  isStateDirty,
   markStateDirty,
   pullStateFromActiveCloud,
   pushStateToActiveCloud,
@@ -164,7 +165,13 @@ export async function loadStateFromDiskOrCloud(
     // ignore
   }
 
-  // 3. ถ้าออนไลน์อยู่ ลองดึงข้อมูลล่าสุดจาก Google Sheets (Tax_DB_State)
+  // 3. ถ้ามีข้อมูลที่แก้ไขในเครื่องและยังไม่ได้ซิงค์ขึ้น Cloud ให้ดันขึ้น Cloud ก่อน (ห้ามเอา Cloud เก่ามาทับ)
+  if (isStateDirty()) {
+    void pushDatabaseToGoogleSheets(bestLocalState);
+    return { state: bestLocalState, source: 'local' };
+  }
+
+  // 4. ถ้าออนไลน์อยู่และไม่มีข้อมูลค้างซิงค์ ลองดึงข้อมูลล่าสุดจาก Google Sheets (Tax_DB_State)
   try {
     const cloudData = await pullStateFromActiveCloud(bestLocalState.settings);
     if (cloudData && Array.isArray(cloudData.recipes) && cloudData.recipes.length > 0) {
@@ -204,6 +211,7 @@ export function saveAppState(
   onStatusChange?: (status: SyncStatusInfo) => void
 ): void {
   // 1. สำรองข้อมูลลงพื้นที่ถาวรของเครื่องนี้ทันที (iOS Native Directory.Data / IndexedDB + localStorage + data/database.json)
+  markStateDirty(true);
   void persistJson(STORAGE_KEY, state);
   void saveToDiskFile(state);
 
