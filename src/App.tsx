@@ -50,7 +50,7 @@ import {
 
 type ActiveTab = 'pos' | 'events' | 'warehouse' | 'recipes' | 'price_groups' | 'settings';
 
-const DB_REVISION_STAMP = 'boothbook-pos-unified-v1';
+const DB_REVISION_STAMP = 'refv-stock-boothbook-v2';
 
 export const App: React.FC<{
   userProfile: UserProfile | null;
@@ -155,36 +155,6 @@ export const App: React.FC<{
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [pendingSyncCount]);
 
-  // เติมเมนูตัวอย่าง 50 เมนูข้ามหมวดหมู่ (ทำงานครั้งเดียวอัตโนมัติ หรือเมื่อเปิดผ่าน ?demo50=1)
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const forceDemo = params.get('demo50') === '1';
-    const alreadySeeded = localStorage.getItem('boothbook_demo50_seeded_v1') === '1';
-    if (!forceDemo && alreadySeeded) return;
-
-    const demo50 = buildDemo50Recipes();
-    setState((prev) => {
-      const existingNames = new Set(prev.recipes.map((r) => r.name.trim().toLowerCase()));
-      const toAdd = demo50.filter((d) => !existingNames.has(d.name.trim().toLowerCase()));
-      const next =
-        toAdd.length > 0 ? { ...prev, recipes: [...prev.recipes, ...toAdd] } : prev;
-      saveAppState(next);
-      return next;
-    });
-    try {
-      localStorage.setItem('boothbook_demo50_seeded_v1', '1');
-    } catch {
-      // ignore
-    }
-    if (forceDemo) {
-      setActiveTab('recipes');
-      params.delete('demo50');
-      const qs = params.toString();
-      const cleanUrl = window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash;
-      window.history.replaceState({}, '', cleanUrl);
-    }
-  }, []);
-
   // Auto-switch to an allowed tab if current tab isn't permitted
   useEffect(() => {
     if (!canAccessTab(activeTab)) {
@@ -192,41 +162,24 @@ export const App: React.FC<{
     }
   }, [matchedManagedUser, effectiveRole, activeTab]);
 
-  // โหลดข้อมูลล่าสุดจาก iOS Native Storage / IndexedDB และ Cloud ตอนเปิดแอป
+  // โหลดข้อมูลล่าสุดจาก Disk / Google Sheets ตอนเปิดแอป
   useEffect(() => {
     let mounted = true;
     hydratePendingOrdersFromNative().then((pending) => {
       if (mounted) setPendingSyncCount(pending.length);
     });
-    loadStateFromDiskOrCloud(state).then(({ state: loadedState }) => {
+    loadStateFromDiskOrCloud(state).then(({ state: loadedState, source }) => {
       if (!mounted) return;
-      const demo50 = buildDemo50Recipes();
-      setState((prev) => {
-        // คงเมนูตัวอย่าง 50 รายการที่เพิ่งเติมไว้ ไม่ให้ถูกทับด้วยข้อมูลเก่า
-        const mergedMap = new Map<string, typeof loadedState.recipes[number]>();
-        for (const r of loadedState.recipes || []) {
-          mergedMap.set(r.name.trim().toLowerCase(), r);
-        }
-        for (const r of prev.recipes || []) {
-          if (!mergedMap.has(r.name.trim().toLowerCase())) {
-            mergedMap.set(r.name.trim().toLowerCase(), r);
-          }
-        }
-        if (localStorage.getItem('boothbook_demo50_seeded_v1') === '1' && mergedMap.size < 10) {
-          for (const d of demo50) {
-            if (!mergedMap.has(d.name.trim().toLowerCase())) {
-              mergedMap.set(d.name.trim().toLowerCase(), d);
-            }
-          }
-        }
-        return { ...loadedState, recipes: Array.from(mergedMap.values()) };
-      });
+      setState(loadedState);
       const t = new Date().toLocaleTimeString('th-TH');
       setSyncStatus({
         diskSaved: true,
-        cloudSynced: true,
+        cloudSynced: source === 'cloud',
         lastSavedAt: t,
-        message: `เชื่อมต่อและดึงข้อมูล Supabase ล่าสุดสำเร็จ (${t})`,
+        message:
+          source === 'cloud'
+            ? `เชื่อมต่อและดึงข้อมูล Google Sheets ล่าสุดสำเร็จ (${t})`
+            : `โหลดข้อมูลบูธและสูตร REFV สำเร็จ (${t})`,
       });
     });
     return () => {
@@ -278,7 +231,7 @@ export const App: React.FC<{
         cloudSynced: ok,
         lastSavedAt: t,
         message: ok
-          ? `ส่งข้อมูลทั้งหมดขึ้น Supabase สำเร็จ (${t})`
+          ? `ส่งข้อมูลทั้งหมดขึ้น Google Sheets สำเร็จ (${t})`
           : `บันทึกข้อมูลในเครื่องแล้ว (${t})`,
       });
     } finally {
@@ -297,7 +250,7 @@ export const App: React.FC<{
           diskSaved: true,
           cloudSynced: true,
           lastSavedAt: t,
-          message: `ดึงข้อมูลล่าสุดจาก Supabase สำเร็จ (${t})`,
+          message: `ดึงข้อมูลล่าสุดจาก Google Sheets สำเร็จ (${t})`,
         });
       }
     } finally {

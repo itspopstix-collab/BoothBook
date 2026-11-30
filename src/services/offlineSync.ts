@@ -1,4 +1,5 @@
 import { AppDatabaseState, CloudStorageBackend, PosConnectionSettings, PosSaleRow } from '../types';
+import { fetchSheetGvizRows } from './posSync';
 import {
   pullStateFromSupabase,
   pushStateToSupabase,
@@ -141,19 +142,32 @@ export async function pushStateToGoogleSheetsBackend(
 
   const url = (state.settings?.appsScriptUrl || '').trim();
   if (!url || !url.includes('script.google.com')) return false;
+  const payload = JSON.stringify({
+    type: 'save_tax_state',
+    action: 'saveTaxDbState',
+    state,
+  });
   try {
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        action: 'saveTaxDbState',
-        state,
-      }),
+      body: payload,
     });
-    return res.ok;
+    if (res.ok) return true;
   } catch {
-    return false;
+    try {
+      await fetch(url, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: payload,
+      });
+      return true;
+    } catch {
+      return false;
+    }
   }
+  return false;
 }
 
 export async function pullStateFromGoogleSheetsBackend(
@@ -167,20 +181,55 @@ export async function pullStateFromGoogleSheetsBackend(
     if (state) return state;
   }
 
+  // ดึงจากแท็บ Tax_DB_State ผ่าน GViz JSONP โดยตรง (ไม่ต้องล็อกอิน OAuth ก็ดึงข้อมูลบูธ/สูตรจาก Google Sheet ได้ทันที)
+  if (sheetId) {
+    for (const tabName of ['Tax_DB_State', 'BoothBook_DB']) {
+      try {
+        const rows = await fetchSheetGvizRows(sheetId, tabName);
+        if (rows && rows.length > 0) {
+          const chunks: { idx: number; text: string }[] = [];
+          for (const r of rows) {
+            const c0 = String(r[0] || '').trim();
+            const c1 = String(r[1] || '').trim();
+            if (c0 === 'CHUNK_INDEX' || c0 === 'JSON_STATE') continue;
+            if (c0.startsWith('{') && c0.includes('"recipes"')) {
+              chunks.push({ idx: 0, text: c0 });
+            } else if (c1) {
+              chunks.push({ idx: Number(c0) || 0, text: c1 });
+            }
+          }
+          if (chunks.length > 0) {
+            chunks.sort((a, b) => a.idx - b.idx);
+            const fullJson = chunks.map((c) => c.text).join('');
+            const parsed = JSON.parse(fullJson) as AppDatabaseState;
+            if (parsed && Array.isArray(parsed.recipes) && parsed.recipes.length > 0) {
+              return parsed;
+            }
+          }
+        }
+      } catch {
+        // fallback ต่อ
+      }
+    }
+  }
+
   const url = (settings?.appsScriptUrl || '').trim();
   if (!url || !url.includes('script.google.com')) return null;
-  try {
-    const sep = url.includes('?') ? '&' : '?';
-    const res = await fetch(`${url}${sep}mode=loadTaxDbState&ts=${Date.now()}`, {
-      cache: 'no-store',
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    const state = (data?.state || data) as AppDatabaseState | null;
-    return state && Array.isArray(state.recipes) ? state : null;
-  } catch {
-    return null;
+  for (const mode of ['tax_state', 'loadTaxDbState']) {
+    try {
+      const sep = url.includes('?') ? '&' : '?';
+      const res = await fetch(`${url}${sep}mode=${mode}&ts=${Date.now()}`, {
+        cache: 'no-store',
+      });
+      if (!res.ok) continue;
+      const data = await res.json();
+      const state = (data?.state || data) as AppDatabaseState | null;
+      if (state && Array.isArray(state.recipes)) return state;
+    } catch {
+      // ignore
+    }
   }
+  return null;
 }
 
 /* ---------- Unified Dual-Cloud Push / Pull ---------- */

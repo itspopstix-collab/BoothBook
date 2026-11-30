@@ -73,18 +73,30 @@ export interface PurchasedPackageState {
   activatedAt: string;
 }
 
+const DEFAULT_REFV_PACKAGE: PurchasedPackageState = {
+  boothId: 'day-30',
+  boothLabel: 'REFV Unlimited',
+  boothQuota: 365,
+  storageId: 'gsheet-unlimited',
+  storageProvider: 'Google Sheets',
+  storageLabel: 'Google Sheets (เชื่อมต่อแล้ว)',
+  billQuota: 'unlimited',
+  totalPaid: 0,
+  activatedAt: '6 พ.ย. 2026',
+};
+
 export function loadPurchasedPackage(): PurchasedPackageState | null {
   try {
     const raw = localStorage.getItem(DAY_QUOTA_STORAGE_KEY);
-    if (!raw) return null;
+    if (!raw) return DEFAULT_REFV_PACKAGE;
     const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return null;
+    if (!parsed || typeof parsed !== 'object') return DEFAULT_REFV_PACKAGE;
     return {
       ...parsed,
-      boothQuota: typeof parsed.boothQuota === 'number' ? parsed.boothQuota : 0,
+      boothQuota: typeof parsed.boothQuota === 'number' && parsed.boothQuota > 0 ? parsed.boothQuota : 365,
     };
   } catch {
-    return null;
+    return DEFAULT_REFV_PACKAGE;
   }
 }
 

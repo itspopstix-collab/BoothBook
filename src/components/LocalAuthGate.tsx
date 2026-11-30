@@ -4,10 +4,11 @@ import { loadAppState } from '../services/storage';
 import { Lock, LogIn, ShieldCheck, User } from 'lucide-react';
 
 const ACTIVE_USER_STORAGE_KEY = 'boothbook_active_user_v1';
+const LOGGED_OUT_KEY = 'boothbook_logged_out_v1';
 
 const DEFAULT_OWNER_PROFILE: UserProfile = {
   id: 'owner-default',
-  email: 'owner@boothbook.local',
+  email: 'owner@refv.local',
   username: 'Owner',
   role: 'owner',
 };
@@ -15,13 +16,17 @@ const DEFAULT_OWNER_PROFILE: UserProfile = {
 function readStoredUser(): UserProfile | null {
   try {
     const raw = localStorage.getItem(ACTIVE_USER_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as UserProfile;
-    if (parsed && parsed.id && parsed.username) return parsed;
+    if (raw) {
+      const parsed = JSON.parse(raw) as UserProfile;
+      if (parsed && parsed.id && parsed.username) return parsed;
+    }
+    if (localStorage.getItem(LOGGED_OUT_KEY) === '1') {
+      return null;
+    }
   } catch {
     // ignore
   }
-  return null;
+  return DEFAULT_OWNER_PROFILE;
 }
 
 export const LocalAuthGate: React.FC<{
@@ -40,6 +45,7 @@ export const LocalAuthGate: React.FC<{
 
   const persistLogin = (profile: UserProfile) => {
     try {
+      localStorage.removeItem(LOGGED_OUT_KEY);
       localStorage.setItem(ACTIVE_USER_STORAGE_KEY, JSON.stringify(profile));
     } catch {
       // ignore
@@ -52,6 +58,7 @@ export const LocalAuthGate: React.FC<{
 
   const handleLogout = () => {
     try {
+      localStorage.setItem(LOGGED_OUT_KEY, '1');
       localStorage.removeItem(ACTIVE_USER_STORAGE_KEY);
     } catch {
       // ignore
