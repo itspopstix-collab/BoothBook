@@ -154,6 +154,13 @@ export async function readPersistedJson<T>(key: string): Promise<T | null> {
     }
   }
 
+  try {
+    const fromLs = localStorage.getItem(key);
+    if (fromLs) return JSON.parse(fromLs) as T;
+  } catch {
+    // ignore
+  }
+
   const fromIdb = await idbGet(key);
   if (fromIdb) {
     try {
@@ -166,13 +173,6 @@ export async function readPersistedJson<T>(key: string): Promise<T | null> {
     } catch {
       // ignore
     }
-  }
-
-  try {
-    const fromLs = localStorage.getItem(key);
-    if (fromLs) return JSON.parse(fromLs) as T;
-  } catch {
-    // ignore
   }
 
   return null;

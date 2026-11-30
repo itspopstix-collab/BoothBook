@@ -153,7 +153,13 @@ export async function pushStateToGoogleSheetsBackend(
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: payload,
     });
-    if (res.ok) return true;
+    if (res.ok) {
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      const txt = (await res.text()).trim();
+      if (!ct.includes('text/html') && (txt === 'ok' || txt.startsWith('{"ok":true'))) {
+        return true;
+      }
+    }
   } catch {
     try {
       await fetch(url, {

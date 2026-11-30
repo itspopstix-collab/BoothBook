@@ -195,11 +195,21 @@ export async function loadStateFromDiskOrCloud(
   try {
     const cloudData = await pullStateFromActiveCloud(bestLocalState.settings);
     if (cloudData && Array.isArray(cloudData.recipes) && cloudData.recipes.length > 0) {
-      const normalized = ensureEventSnapshots(cloudData);
+      const cloudEventIds = new Set((cloudData.events || []).map((e) => e.id));
+      const localOnlyEvents = (bestLocalState.events || []).filter(
+        (e) => !cloudEventIds.has(e.id)
+      );
+      const mergedCloud: AppDatabaseState =
+        localOnlyEvents.length > 0
+          ? { ...cloudData, events: [...(cloudData.events || []), ...localOnlyEvents] }
+          : cloudData;
+      const normalized = ensureEventSnapshots(mergedCloud);
       await persistJson(STORAGE_KEY, normalized);
       void saveToDiskFile(normalized);
-      setTimestamp(CLOUD_CONFIRMED_AT_KEY, Date.now());
-      return { state: normalized, source: 'cloud' };
+      if (localOnlyEvents.length === 0) {
+        setTimestamp(CLOUD_CONFIRMED_AT_KEY, Date.now());
+      }
+      return { state: normalized, source: localOnlyEvents.length > 0 ? 'local' : 'cloud' };
     }
   } catch (err) {
     console.warn('Could not pull from cloud, using native/local backup:', err);
