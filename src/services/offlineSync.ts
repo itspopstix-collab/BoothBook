@@ -162,7 +162,8 @@ export async function pushStateToGoogleSheetsBackend(
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: payload,
       });
-      return true;
+      // Opaque no-cors request cannot confirm server write; return false so local edits aren't overwritten by stale cloud pull
+      return false;
     } catch {
       return false;
     }

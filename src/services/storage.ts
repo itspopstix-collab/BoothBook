@@ -12,6 +12,24 @@ import {
 import { persistJson, readPersistedJson } from './nativeStorage';
 
 const STORAGE_KEY = 'refv_stock_boothbook_db_v2';
+const LOCAL_UPDATED_AT_KEY = 'boothbook_local_updated_at_v1';
+const CLOUD_CONFIRMED_AT_KEY = 'boothbook_cloud_confirmed_at_v1';
+
+function getTimestamp(key: string): number {
+  try {
+    return Number(localStorage.getItem(key) || '0') || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function setTimestamp(key: string, ts = Date.now()): void {
+  try {
+    localStorage.setItem(key, String(ts));
+  } catch {
+    // ignore
+  }
+}
 try {
   localStorage.removeItem('boothbook_db_v1');
   localStorage.removeItem('boothbook_db_clean_v2');
@@ -165,8 +183,10 @@ export async function loadStateFromDiskOrCloud(
     // ignore
   }
 
-  // 3. ถ้ามีข้อมูลที่แก้ไขในเครื่องและยังไม่ได้ซิงค์ขึ้น Cloud ให้ดันขึ้น Cloud ก่อน (ห้ามเอา Cloud เก่ามาทับ)
-  if (isStateDirty()) {
+  // 3. ถ้ามีข้อมูลที่แก้ไขในเครื่องและยังไม่ได้ยืนยันว่าซิงค์ขึ้น Cloud แล้ว ให้เก็บข้อมูลในเครื่องไว้ (ห้ามเอา Cloud เก่ามาทับ)
+  const localTs = getTimestamp(LOCAL_UPDATED_AT_KEY);
+  const cloudTs = getTimestamp(CLOUD_CONFIRMED_AT_KEY);
+  if (isStateDirty() || localTs > cloudTs) {
     void pushDatabaseToGoogleSheets(bestLocalState);
     return { state: bestLocalState, source: 'local' };
   }
@@ -178,6 +198,7 @@ export async function loadStateFromDiskOrCloud(
       const normalized = ensureEventSnapshots(cloudData);
       await persistJson(STORAGE_KEY, normalized);
       void saveToDiskFile(normalized);
+      setTimestamp(CLOUD_CONFIRMED_AT_KEY, Date.now());
       return { state: normalized, source: 'cloud' };
     }
   } catch (err) {
@@ -189,7 +210,11 @@ export async function loadStateFromDiskOrCloud(
 
 export async function pushDatabaseToGoogleSheets(state: AppDatabaseState): Promise<boolean> {
   try {
-    return await pushStateToActiveCloud(state);
+    const ok = await pushStateToActiveCloud(state);
+    if (ok) {
+      setTimestamp(CLOUD_CONFIRMED_AT_KEY, Date.now());
+    }
+    return ok;
   } catch {
     return false;
   }
@@ -211,6 +236,7 @@ export function saveAppState(
   onStatusChange?: (status: SyncStatusInfo) => void
 ): void {
   // 1. สำรองข้อมูลลงพื้นที่ถาวรของเครื่องนี้ทันที (iOS Native Directory.Data / IndexedDB + localStorage + data/database.json)
+  setTimestamp(LOCAL_UPDATED_AT_KEY, Date.now());
   markStateDirty(true);
   void persistJson(STORAGE_KEY, state);
   void saveToDiskFile(state);
