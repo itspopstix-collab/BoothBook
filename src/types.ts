@@ -60,10 +60,18 @@ export interface FlavorProductionRun {
   ingredients: RecipeIngredientLine[]; // ปริมาณกรัมและล็อตวัตถุดิบที่ใช้ในการทำครั้งนี้โดยเฉพาะ
 }
 
+export interface ProductCategory {
+  id: string;
+  name: string;
+  sortOrder: number;
+  createdAt?: string;
+}
+
 export interface FlavorRecipe {
   id: string;
   name: string; // ชื่อสินค้า / เมนู
-  category: FlavorCategory; // หมวดหมู่สินค้า (ตั้งชื่อได้อิสระ)
+  categoryId?: string | null; // FK -> ProductCategory.id (1 สินค้าผูกได้แค่ 1 หมวดหมู่)
+  category: FlavorCategory; // ชื่อหมวดหมู่ที่ sync จากตาราง categories (สำหรับแสดงผล/รองรับข้อมูลเดิม)
   sellingPrice?: number; // ราคาขายต่อหน่วย (บาท)
   priceCategoryId?: string; // หมวดราคาที่เลือก ('Original', 'Premium', 'Signature', custom id, หรือ 'custom')
   unitLabel?: string; // หน่วยขาย เช่น "ชิ้น", "แก้ว", "กล่อง", "ชุด"
@@ -331,6 +339,7 @@ export interface UserProfile {
 
 export interface AppDatabaseState {
   settings: PosConnectionSettings;
+  categories?: ProductCategory[];
   packagingItems: PackagingItem[];
   packagingLots: PackagingLot[];
   ingredients: Ingredient[];

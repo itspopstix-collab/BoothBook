@@ -63,22 +63,37 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
     );
   }, [state.events]);
 
+  const categoriesTable = useMemo(
+    () => [...(state.categories || [])].sort((a, b) => a.sortOrder - b.sortOrder),
+    [state.categories]
+  );
+
   const products = useMemo(() => {
+    const catNameById = new Map(categoriesTable.map((c) => [c.id, c.name]));
     return state.recipes.map((r) => ({
       id: r.id,
       name: r.name,
-      category: r.category || 'ทั่วไป',
+      categoryId: r.categoryId || null,
+      category:
+        (r.categoryId && catNameById.get(r.categoryId)) ||
+        (r.category || '').trim() ||
+        'ไม่มีหมวดหมู่',
       price: getRecipeSellingPrice(r),
       unitLabel: r.unitLabel || 'ชิ้น',
       image: r.image,
     }));
-  }, [state.recipes]);
+  }, [state.recipes, categoriesTable]);
 
   const categories = useMemo(() => {
-    const set = new Set<string>();
-    products.forEach((p) => set.add(p.category));
-    return Array.from(set);
-  }, [products]);
+    const orderedNames = categoriesTable
+      .map((c) => c.name)
+      .filter((name) => products.some((p) => p.category === name));
+    const extras = new Set<string>();
+    products.forEach((p) => {
+      if (!orderedNames.includes(p.category)) extras.add(p.category);
+    });
+    return [...orderedNames, ...Array.from(extras)];
+  }, [products, categoriesTable]);
 
   const cartTotal = useMemo(() => {
     return cart.reduce((sum, item) => sum + item.unitPrice * item.qty, 0);

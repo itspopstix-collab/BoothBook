@@ -3123,6 +3123,7 @@ export function createInitialSeedState(): AppDatabaseState {
       branchName: 'สาขาหลัก',
       promptPayNumber: '',
     },
+    categories: [],
     packagingItems: [],
     packagingLots: [],
     ingredients: [],

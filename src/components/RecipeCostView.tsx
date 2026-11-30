@@ -6,6 +6,7 @@ import {
   FlavorRecipe,
   Ingredient,
   IngredientLot,
+  ProductCategory,
 } from '../types';
 import {
   calculateRecipeUnitCost,
@@ -112,22 +113,6 @@ export const RecipeCostView: React.FC<Props> = ({
   const [draftCategoryName, setDraftCategoryName] = useState('');
   const [draggedCategory, setDraggedCategory] = useState<string | null>(null);
   const [dragOverCategory, setDragOverCategory] = useState<string | null>(null);
-  const [customCategories, setCustomCategories] = useState<string[]>(() => {
-    try {
-      const raw = localStorage.getItem('boothbook_recipe_categories_v1');
-      return raw ? JSON.parse(raw) : [];
-    } catch {
-      return [];
-    }
-  });
-  const [categoryOrder, setCategoryOrder] = useState<string[]>(() => {
-    try {
-      const raw = localStorage.getItem('boothbook_recipe_category_order_v1');
-      return raw ? JSON.parse(raw) : [];
-    } catch {
-      return [];
-    }
-  });
   const [selectedRecipeId, setSelectedRecipeId] = useState<string>(state.recipes[0]?.id || '');
   const menuImageInputRef = useRef<HTMLInputElement | null>(null);
   // 'master' = แก้สูตรตั้งต้นของสินค้านี้, '<runId>' = แก้ปริมาณกรัม/ล็อตของ "รอบการผลิต / เติม Stock" รอบนั้นโดยเฉพาะ
@@ -224,21 +209,39 @@ export const RecipeCostView: React.FC<Props> = ({
     e.preventDefault();
     if (!newFlavorName.trim()) return;
     const newId = 'rec-' + Date.now();
-    const newRec: FlavorRecipe = {
-      id: newId,
-      name: newFlavorName.trim(),
-      category: newFlavorCat.trim() || 'ทั่วไป',
-      sellingPrice: Math.max(0, parseFloat(newFlavorPrice) || 0),
-      unitLabel: newFlavorUnit.trim() || 'ชิ้น',
-      mode: 'per_cup',
-      batchYieldCups: 1,
-      halfScoopRatio: 0.5,
-      ingredients: [],
-    };
-    onUpdateState((prev) => ({
-      ...prev,
-      recipes: [...prev.recipes, newRec],
-    }));
+    const catName = newFlavorCat.trim();
+    onUpdateState((prev) => {
+      const existingCats = [...(prev.categories || [])];
+      let resolvedCat = catName
+        ? existingCats.find((c) => c.name.trim().toLowerCase() === catName.toLowerCase())
+        : undefined;
+      if (catName && !resolvedCat) {
+        resolvedCat = {
+          id: 'cat-' + Date.now(),
+          name: catName,
+          sortOrder: existingCats.length,
+          createdAt: new Date().toISOString().slice(0, 10),
+        };
+        existingCats.push(resolvedCat);
+      }
+      const newRec: FlavorRecipe = {
+        id: newId,
+        name: newFlavorName.trim(),
+        categoryId: resolvedCat ? resolvedCat.id : null,
+        category: resolvedCat ? resolvedCat.name : '',
+        sellingPrice: Math.max(0, parseFloat(newFlavorPrice) || 0),
+        unitLabel: newFlavorUnit.trim() || 'ชิ้น',
+        mode: 'per_cup',
+        batchYieldCups: 1,
+        halfScoopRatio: 0.5,
+        ingredients: [],
+      };
+      return {
+        ...prev,
+        categories: existingCats,
+        recipes: [...prev.recipes, newRec],
+      };
+    });
     setSelectedRecipeId(newId);
     setNewFlavorName('');
     setNewFlavorPrice('0');
@@ -631,61 +634,47 @@ export const RecipeCostView: React.FC<Props> = ({
     });
   };
 
-  const rawCategoriesSet = Array.from(
-    new Set([
-      ...customCategories,
-      ...state.recipes.map((r) => (r.category || '').trim()).filter(Boolean),
-    ])
+  const categoriesTable: ProductCategory[] = [...(state.categories || [])].sort(
+    (a, b) => a.sortOrder - b.sortOrder
   );
 
-  const productCategories = [
-    ...categoryOrder.filter((c) => rawCategoriesSet.includes(c)),
-    ...rawCategoriesSet.filter((c) => !categoryOrder.includes(c)),
-  ];
-
-  const visibleCategories = productCategories.filter((cat) => {
-    if (!recipeOrCatSearch.trim()) return true;
-    if (flexibleMatch(cat, recipeOrCatSearch)) return true;
-    return state.recipes.some(
-      (r) => (r.category || '').trim() === cat && flexibleMatch(r.name, recipeOrCatSearch)
-    );
-  });
+  const productCategories = categoriesTable.map((c) => c.name);
 
   const filteredRecipes = state.recipes.filter((r) => {
+    const catObj = r.categoryId ? categoriesTable.find((c) => c.id === r.categoryId) : undefined;
+    const resolvedCatName = catObj ? catObj.name : (r.category || '').trim();
     const catOk =
       selectedCategoryFilter === 'ทั้งหมด' ||
-      (r.category || '').trim() === selectedCategoryFilter;
+      (selectedCategoryFilter === '__uncategorized__'
+        ? !resolvedCatName
+        : resolvedCatName === selectedCategoryFilter);
     if (!catOk) return false;
     if (!recipeOrCatSearch.trim()) return true;
     return (
       flexibleMatch(r.name, recipeOrCatSearch) ||
-      flexibleMatch(r.category || '', recipeOrCatSearch)
+      flexibleMatch(resolvedCatName, recipeOrCatSearch)
     );
   });
-
-  const saveCategoryOrder = (nextOrder: string[]) => {
-    setCategoryOrder(nextOrder);
-    try {
-      localStorage.setItem('boothbook_recipe_category_order_v1', JSON.stringify(nextOrder));
-    } catch {
-      // ignore
-    }
-  };
 
   const handleCommitBottomCategory = () => {
     const trimmed = draftCategoryName.trim();
     setAddingBottomCategory(false);
     setDraftCategoryName('');
     if (!trimmed) return;
-    if (!rawCategoriesSet.includes(trimmed)) {
-      const nextCustom = [...customCategories, trimmed];
-      setCustomCategories(nextCustom);
-      try {
-        localStorage.setItem('boothbook_recipe_categories_v1', JSON.stringify(nextCustom));
-      } catch {
-        // ignore
-      }
-      saveCategoryOrder([...productCategories, trimmed]);
+    const exists = categoriesTable.some(
+      (c) => c.name.trim().toLowerCase() === trimmed.toLowerCase()
+    );
+    if (!exists) {
+      const newCat: ProductCategory = {
+        id: 'cat-' + Date.now(),
+        name: trimmed,
+        sortOrder: categoriesTable.length,
+        createdAt: new Date().toISOString().slice(0, 10),
+      };
+      onUpdateState((prev) => ({
+        ...prev,
+        categories: [...(prev.categories || []), newCat],
+      }));
     }
     setSelectedCategoryFilter(trimmed);
   };
@@ -696,28 +685,44 @@ export const RecipeCostView: React.FC<Props> = ({
       setDragOverCategory(null);
       return;
     }
-    const nextOrder = [...productCategories];
-    const fromIdx = nextOrder.indexOf(draggedCategory);
-    const toIdx = nextOrder.indexOf(targetCat);
+    const nextList = [...categoriesTable];
+    const fromIdx = nextList.findIndex((c) => c.name === draggedCategory);
+    const toIdx = nextList.findIndex((c) => c.name === targetCat);
     if (fromIdx !== -1 && toIdx !== -1) {
-      nextOrder.splice(fromIdx, 1);
-      nextOrder.splice(toIdx, 0, draggedCategory);
-      saveCategoryOrder(nextOrder);
+      const [moved] = nextList.splice(fromIdx, 1);
+      nextList.splice(toIdx, 0, moved);
+      const reordered = nextList.map((c, idx) => ({ ...c, sortOrder: idx }));
+      onUpdateState((prev) => ({
+        ...prev,
+        categories: reordered,
+      }));
     }
     setDraggedCategory(null);
     setDragOverCategory(null);
   };
 
-  const handleDeleteCustomCategory = (catName: string) => {
-    const next = customCategories.filter((c) => c !== catName);
-    setCustomCategories(next);
-    try {
-      localStorage.setItem('boothbook_recipe_categories_v1', JSON.stringify(next));
-    } catch {
-      // ignore
-    }
-    saveCategoryOrder(productCategories.filter((c) => c !== catName));
-    if (selectedCategoryFilter === catName) {
+  const handleDeleteCategory = (catObj: ProductCategory) => {
+    const linkedCount = state.recipes.filter(
+      (r) => r.categoryId === catObj.id || (!r.categoryId && (r.category || '').trim() === catObj.name)
+    ).length;
+    const msg =
+      linkedCount > 0
+        ? `ต้องการลบหมวดหมู่ "${catObj.name}" ใช่หรือไม่?\n(สินค้า ${linkedCount} รายการในหมวดนี้จะถูกเปลี่ยนเป็น "ไม่มีหมวดหมู่")`
+        : `ต้องการลบหมวดหมู่ "${catObj.name}" ใช่หรือไม่?`;
+    if (!window.confirm(msg)) return;
+    onUpdateState((prev) => ({
+      ...prev,
+      categories: (prev.categories || [])
+        .filter((c) => c.id !== catObj.id)
+        .map((c, idx) => ({ ...c, sortOrder: idx })),
+      recipes: prev.recipes.map((r) => {
+        const isInCat =
+          r.categoryId === catObj.id ||
+          (!r.categoryId && (r.category || '').trim() === catObj.name);
+        return isInCat ? { ...r, categoryId: null, category: '' } : r;
+      }),
+    }));
+    if (selectedCategoryFilter === catObj.name) {
       setSelectedCategoryFilter('ทั้งหมด');
     }
   };
@@ -962,14 +967,18 @@ export const RecipeCostView: React.FC<Props> = ({
                     <span className="text-[10px] font-black opacity-80">{state.recipes.length}</span>
                   </button>
 
-                  {productCategories.map((cat) => {
-                    const count = state.recipes.filter((r) => (r.category || '').trim() === cat).length;
+                  {categoriesTable.map((catObj) => {
+                    const cat = catObj.name;
+                    const count = state.recipes.filter(
+                      (r) =>
+                        r.categoryId === catObj.id ||
+                        (!r.categoryId && (r.category || '').trim() === cat)
+                    ).length;
                     const isActive = selectedCategoryFilter === cat;
-                    const canDelete = customCategories.includes(cat) && count === 0;
                     const isDragOver = dragOverCategory === cat && draggedCategory !== cat;
                     return (
                       <div
-                        key={cat}
+                        key={catObj.id}
                         draggable
                         onDragStart={() => setDraggedCategory(cat)}
                         onDragOver={(e) => {
@@ -1013,16 +1022,14 @@ export const RecipeCostView: React.FC<Props> = ({
                           </span>
                           <span className="text-[10px] font-black opacity-80">{count}</span>
                         </button>
-                        {canDelete && (
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteCustomCategory(cat)}
-                            className="p-1.5 rounded-lg text-[#6b8799] hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                            title="ลบหมวดหมู่ที่ว่าง"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCategory(catObj)}
+                          className="p-1.5 rounded-lg text-[#6b8799] hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          title={`ลบหมวดหมู่ "${cat}"`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     );
                   })}
@@ -1569,12 +1576,35 @@ export const RecipeCostView: React.FC<Props> = ({
                     </label>
                     <label className="flex items-center gap-1 bg-[#fef9ec] px-2.5 py-1 rounded-lg border border-[#eae3cf]">
                       <span className="text-[#6b8799] font-bold">หมวดหมู่:</span>
-                      <input
-                        type="text"
-                        value={selectedRecipe.category || ''}
-                        onChange={(e) => handleUpdateRecipeField('category', e.target.value)}
-                        className="w-24 bg-white border border-[#eae3cf] rounded px-1.5 py-0.5 font-bold text-[#0d3a57]"
-                      />
+                      <select
+                        value={selectedRecipe.categoryId || ''}
+                        onChange={(e) => {
+                          const catId = e.target.value || null;
+                          const matchedCat = catId
+                            ? categoriesTable.find((c) => c.id === catId)
+                            : undefined;
+                          onUpdateState((prev) => ({
+                            ...prev,
+                            recipes: prev.recipes.map((r) =>
+                              r.id === selectedRecipe.id
+                                ? {
+                                    ...r,
+                                    categoryId: matchedCat ? matchedCat.id : null,
+                                    category: matchedCat ? matchedCat.name : '',
+                                  }
+                                : r
+                            ),
+                          }));
+                        }}
+                        className="bg-white border border-[#eae3cf] rounded px-1.5 py-0.5 font-bold text-[#0d3a57]"
+                      >
+                        <option value="">ไม่มีหมวดหมู่</option>
+                        {categoriesTable.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
                     </label>
                     <label className="flex items-center gap-1 bg-[#fef9ec] px-2.5 py-1 rounded-lg border border-[#eae3cf]">
                       <span className="text-[#6b8799] font-bold">หน่วยขาย:</span>

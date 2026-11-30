@@ -1,4 +1,4 @@
-import { AppDatabaseState, PosConnectionSettings } from '../types';
+import { AppDatabaseState, PosConnectionSettings, ProductCategory } from '../types';
 import { createInitialSeedState } from './seedData';
 import {
   getActiveBackend,
@@ -57,9 +57,56 @@ const DEFAULT_PRICE_MAP: Record<string, number> = {
 
 export function ensureEventSnapshots(rawState: AppDatabaseState): AppDatabaseState {
   const seed = createInitialSeedState();
+
+  const rawRecipes = Array.isArray(rawState.recipes) ? rawState.recipes : seed.recipes;
+
+  // Normalize relational categories table (auto-migrate legacy string categories once if undefined)
+  let normalizedCategories: ProductCategory[];
+  if (Array.isArray(rawState.categories)) {
+    normalizedCategories = rawState.categories
+      .filter((c) => c && c.id && c.name?.trim())
+      .map((c, idx) => ({
+        ...c,
+        name: c.name.trim(),
+        sortOrder: typeof c.sortOrder === 'number' ? c.sortOrder : idx,
+      }))
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+  } else {
+    const legacyNames = new Set<string>();
+    try {
+      const legacyRaw = localStorage.getItem('boothbook_recipe_categories_v1');
+      if (legacyRaw) {
+        const parsed = JSON.parse(legacyRaw);
+        if (Array.isArray(parsed)) {
+          parsed.forEach((n) => {
+            if (typeof n === 'string' && n.trim()) legacyNames.add(n.trim());
+          });
+        }
+      }
+    } catch {
+      // ignore
+    }
+    rawRecipes.forEach((r) => {
+      const name = (r.category || '').trim();
+      if (name) legacyNames.add(name);
+    });
+    normalizedCategories = Array.from(legacyNames).map((name, idx) => ({
+      id: `cat-${idx + 1}-${name.toLowerCase().replace(/[^a-z0-9ก-๙]+/gi, '-')}`,
+      name,
+      sortOrder: idx,
+      createdAt: new Date().toISOString().slice(0, 10),
+    }));
+  }
+
+  const catById = new Map(normalizedCategories.map((c) => [c.id, c]));
+  const catByName = new Map(
+    normalizedCategories.map((c) => [c.name.trim().toLowerCase(), c])
+  );
+
   const state: AppDatabaseState = {
     ...seed,
     ...rawState,
+    categories: normalizedCategories,
     settings: {
       ...seed.settings,
       ...(rawState.settings || {}),
@@ -85,18 +132,27 @@ export function ensureEventSnapshots(rawState: AppDatabaseState): AppDatabaseSta
     ingredientLots: Array.isArray(rawState.ingredientLots)
       ? rawState.ingredientLots
       : seed.ingredientLots,
-    recipes: (Array.isArray(rawState.recipes)
-      ? rawState.recipes
-      : seed.recipes
-    ).map((r) => {
-      const cat = r.category || 'Original';
+    recipes: rawRecipes.map((r) => {
+      let resolvedCat: ProductCategory | undefined;
+      if (r.categoryId === null) {
+        resolvedCat = undefined;
+      } else if (r.categoryId && catById.has(r.categoryId)) {
+        resolvedCat = catById.get(r.categoryId);
+      } else if (r.categoryId === undefined && r.category?.trim()) {
+        resolvedCat = catByName.get(r.category.trim().toLowerCase());
+      }
       const img = r.image && r.image.startsWith('/images/') ? r.image.slice(1) : r.image;
       return {
         ...r,
         image: img,
-        priceCategoryId: r.priceCategoryId || cat,
-        sellingPrice: r.sellingPrice ?? DEFAULT_PRICE_MAP[cat] ?? 79,
-        unitLabel: r.unitLabel || 'ถ้วย',
+        categoryId: resolvedCat ? resolvedCat.id : null,
+        category: resolvedCat ? resolvedCat.name : '',
+        priceCategoryId: r.priceCategoryId || 'custom',
+        sellingPrice:
+          typeof r.sellingPrice === 'number' && !Number.isNaN(r.sellingPrice)
+            ? r.sellingPrice
+            : DEFAULT_PRICE_MAP[r.category || ''] ?? 0,
+        unitLabel: r.unitLabel || 'ชิ้น',
       };
     }),
     events: Array.isArray(rawState.events)
