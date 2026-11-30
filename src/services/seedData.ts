@@ -30,22 +30,19 @@ const INITIAL_REFV_DB: AppDatabaseState = {
         "id": "Original",
         "name": "Original",
         "singlePrice": 79,
-        "halfPrice": 40,
-        "affogatoPrice": 79
+        "halfPrice": 40
       },
       {
         "id": "Premium",
         "name": "Premium",
         "singlePrice": 89,
-        "halfPrice": 45,
-        "affogatoPrice": 84
+        "halfPrice": 45
       },
       {
         "id": "Signature",
         "name": "Signature",
         "singlePrice": 99,
-        "halfPrice": 50,
-        "affogatoPrice": 89
+        "halfPrice": 50
       }
     ]
   },
@@ -3116,5 +3113,21 @@ const INITIAL_REFV_DB: AppDatabaseState = {
 };
 
 export function createInitialSeedState(): AppDatabaseState {
-  return JSON.parse(JSON.stringify(INITIAL_REFV_DB));
+  return {
+    settings: {
+      storageBackend: 'google_sheets',
+      sheetId: '',
+      appsScriptUrl: '',
+      googleSheetUrl: '',
+      shopName: 'BoothBook',
+      branchName: 'สาขาหลัก',
+      promptPayNumber: '',
+    },
+    packagingItems: [],
+    packagingLots: [],
+    ingredients: [],
+    ingredientLots: [],
+    recipes: [],
+    events: [],
+  };
 }

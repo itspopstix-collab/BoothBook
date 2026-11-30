@@ -50,28 +50,23 @@ export function ensureEventSnapshots(rawState: AppDatabaseState): AppDatabaseSta
       shopName: rawState.settings?.shopName || seed.settings.shopName,
       branchName: rawState.settings?.branchName || seed.settings.branchName,
       promptPayNumber: rawState.settings?.promptPayNumber || seed.settings.promptPayNumber,
-      priceCategories:
-        rawState.settings?.priceCategories && rawState.settings.priceCategories.length > 0
-          ? rawState.settings.priceCategories
-          : seed.settings.priceCategories,
+      priceCategories: Array.isArray(rawState.settings?.priceCategories)
+        ? rawState.settings!.priceCategories
+        : seed.settings.priceCategories,
     },
-    packagingItems:
-      Array.isArray(rawState.packagingItems) && rawState.packagingItems.length > 0
-        ? rawState.packagingItems
-        : seed.packagingItems,
-    packagingLots:
-      Array.isArray(rawState.packagingLots) && rawState.packagingLots.length > 0
-        ? rawState.packagingLots
-        : seed.packagingLots,
-    ingredients:
-      Array.isArray(rawState.ingredients) && rawState.ingredients.length > 0
-        ? rawState.ingredients
-        : seed.ingredients,
-    ingredientLots:
-      Array.isArray(rawState.ingredientLots) && rawState.ingredientLots.length > 0
-        ? rawState.ingredientLots
-        : seed.ingredientLots,
-    recipes: (Array.isArray(rawState.recipes) && rawState.recipes.length > 0
+    packagingItems: Array.isArray(rawState.packagingItems)
+      ? rawState.packagingItems
+      : seed.packagingItems,
+    packagingLots: Array.isArray(rawState.packagingLots)
+      ? rawState.packagingLots
+      : seed.packagingLots,
+    ingredients: Array.isArray(rawState.ingredients)
+      ? rawState.ingredients
+      : seed.ingredients,
+    ingredientLots: Array.isArray(rawState.ingredientLots)
+      ? rawState.ingredientLots
+      : seed.ingredientLots,
+    recipes: (Array.isArray(rawState.recipes)
       ? rawState.recipes
       : seed.recipes
     ).map((r) => {
@@ -85,10 +80,9 @@ export function ensureEventSnapshots(rawState: AppDatabaseState): AppDatabaseSta
         unitLabel: r.unitLabel || 'ถ้วย',
       };
     }),
-    events:
-      Array.isArray(rawState.events) && rawState.events.length > 0
-        ? rawState.events
-        : seed.events,
+    events: Array.isArray(rawState.events)
+      ? rawState.events
+      : seed.events,
   };
 
   const events = (state.events || []).map((ev) => {
