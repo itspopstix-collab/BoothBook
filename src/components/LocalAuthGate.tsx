@@ -1,32 +1,29 @@
 import React, { useState } from 'react';
-import { UserProfile } from '../types';
-import { loadAppState } from '../services/storage';
-import { Lock, LogIn, ShieldCheck, User } from 'lucide-react';
+import { AppTabKey, ManagedAppUser, UserProfile } from '../types';
+import { loadAppState, saveAppState } from '../services/storage';
+import { Lock, LogIn, ShieldCheck, User, UserPlus } from 'lucide-react';
 
 const ACTIVE_USER_STORAGE_KEY = 'boothbook_active_user_v1';
-const LOGGED_OUT_KEY = 'boothbook_logged_out_v1';
 
-const DEFAULT_OWNER_PROFILE: UserProfile = {
-  id: 'owner-default',
-  email: 'owner@refv.local',
-  username: 'Owner',
-  role: 'owner',
-};
+const ALL_APP_TABS: AppTabKey[] = [
+  'pos',
+  'events',
+  'warehouse',
+  'recipes',
+  'price_groups',
+  'settings',
+];
 
 function readStoredUser(): UserProfile | null {
   try {
     const raw = localStorage.getItem(ACTIVE_USER_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as UserProfile;
-      if (parsed && parsed.id && parsed.username) return parsed;
-    }
-    if (localStorage.getItem(LOGGED_OUT_KEY) === '1') {
-      return null;
-    }
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as UserProfile;
+    if (parsed && parsed.id && parsed.username) return parsed;
   } catch {
     // ignore
   }
-  return DEFAULT_OWNER_PROFILE;
+  return null;
 }
 
 export const LocalAuthGate: React.FC<{
@@ -37,15 +34,20 @@ export const LocalAuthGate: React.FC<{
   const [password, setPassword] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  // First-time Admin (Owner) setup state
+  const [setupName, setSetupName] = useState('Admin');
+  const [setupEmail, setSetupEmail] = useState('');
+  const [setupPassword, setSetupPassword] = useState('');
+  const [setupConfirmPassword, setSetupConfirmPassword] = useState('');
+
   const appState = loadAppState();
   const managedUsers = appState.settings.users || [];
-  const hasExplicitOwnerWithPassword = managedUsers.some(
-    (u) => u.role.toLowerCase() === 'owner' && Boolean(u.password)
+  const hasAdminOrOwner = managedUsers.some(
+    (u) => u.isAdmin || (u.role.toLowerCase() === 'owner' && Boolean(u.password))
   );
 
   const persistLogin = (profile: UserProfile) => {
     try {
-      localStorage.removeItem(LOGGED_OUT_KEY);
       localStorage.setItem(ACTIVE_USER_STORAGE_KEY, JSON.stringify(profile));
     } catch {
       // ignore
@@ -58,13 +60,57 @@ export const LocalAuthGate: React.FC<{
 
   const handleLogout = () => {
     try {
-      localStorage.setItem(LOGGED_OUT_KEY, '1');
       localStorage.removeItem(ACTIVE_USER_STORAGE_KEY);
     } catch {
       // ignore
     }
     setActiveUser(null);
     setErrorMsg(null);
+  };
+
+  const handleFirstTimeAdminSetup = (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = setupName.trim();
+    const email = setupEmail.trim();
+    if (!name || !email) {
+      setErrorMsg('กรุณากรอกชื่อและอีเมล / Username สำหรับ Admin');
+      return;
+    }
+    if (!setupPassword || setupPassword.length < 4) {
+      setErrorMsg('กรุณาตั้งรหัสผ่านอย่างน้อย 4 ตัวอักษร');
+      return;
+    }
+    if (setupPassword !== setupConfirmPassword) {
+      setErrorMsg('รหัสผ่านและยืนยันรหัสผ่านไม่ตรงกัน');
+      return;
+    }
+
+    const adminUser: ManagedAppUser = {
+      id: 'usr-admin-' + Date.now(),
+      name,
+      email,
+      password: setupPassword,
+      role: 'Owner',
+      isAdmin: true,
+      allowedTabs: ALL_APP_TABS,
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+
+    const latest = loadAppState();
+    saveAppState({
+      ...latest,
+      settings: {
+        ...latest.settings,
+        users: [...(latest.settings.users || []), adminUser],
+      },
+    });
+
+    persistLogin({
+      id: adminUser.id,
+      email: adminUser.email,
+      username: adminUser.name,
+      role: 'owner',
+    });
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -115,75 +161,143 @@ export const LocalAuthGate: React.FC<{
             {appState.settings.shopName || 'BoothBook'}
           </h1>
           <p className="text-xs text-[#6b8799]">
-            เข้าสู่ระบบเพื่อใช้งานตามสิทธิ์ผู้ใช้งานที่ตั้งค่าไว้
+            {!hasAdminOrOwner
+              ? 'ตั้งค่าบัญชี Admin (เจ้าของร้าน) สำหรับเข้าใช้งานครั้งแรก'
+              : 'เข้าสู่ระบบเพื่อใช้งานตามสิทธิ์ผู้ใช้งานที่ตั้งค่าไว้'}
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-bold text-[#6b8799] mb-1">
-              อีเมล หรือ ชื่อผู้ใช้งาน
-            </label>
-            <div className="relative">
-              <User className="w-4 h-4 text-[#6b8799] absolute left-3 top-1/2 -translate-y-1/2" />
+        {!hasAdminOrOwner ? (
+          <form onSubmit={handleFirstTimeAdminSetup} className="space-y-3.5">
+            <div className="bg-[#e8f5fd] border border-[#118cd1]/30 rounded-xl p-3 flex items-start gap-2.5 text-xs text-[#0d3a57]">
+              <ShieldCheck className="w-4 h-4 text-[#118cd1] shrink-0 mt-0.5" />
+              <span>
+                บัญชี Admin นี้จะได้รับสิทธิ์เข้าถึงทุกเมนูแบบเต็ม และไม่สามารถลบหรือปิดสิทธิ์ได้
+              </span>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[#6b8799] mb-1">
+                ชื่อผู้ใช้งาน (Admin) *
+              </label>
               <input
                 type="text"
-                placeholder="เช่น staff@shop.com หรือ น้องมายด์"
-                value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
-                className="w-full border-2 border-[#eae3cf] rounded-xl pl-9 pr-3 py-2.5 text-sm font-semibold focus:outline-none focus:border-[#118cd1]"
+                placeholder="เช่น Admin หรือ ชื่อเจ้าของร้าน"
+                value={setupName}
+                onChange={(e) => setSetupName(e.target.value)}
+                className="w-full border-2 border-[#eae3cf] rounded-xl px-3 py-2.5 text-sm font-semibold focus:outline-none focus:border-[#118cd1]"
                 required
                 autoFocus
               />
             </div>
-          </div>
 
-          <div>
-            <label className="block text-xs font-bold text-[#6b8799] mb-1">
-              รหัสผ่าน (Password)
-            </label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-[#6b8799] absolute left-3 top-1/2 -translate-y-1/2" />
+            <div>
+              <label className="block text-xs font-bold text-[#6b8799] mb-1">
+                อีเมล หรือ Username สำหรับ Login *
+              </label>
               <input
-                type="password"
-                placeholder="กรอกรหัสผ่าน"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full border-2 border-[#eae3cf] rounded-xl pl-9 pr-3 py-2.5 text-sm font-semibold focus:outline-none focus:border-[#118cd1]"
+                type="text"
+                placeholder="เช่น admin@shop.com หรือ admin"
+                value={setupEmail}
+                onChange={(e) => setSetupEmail(e.target.value)}
+                className="w-full border-2 border-[#eae3cf] rounded-xl px-3 py-2.5 text-sm font-semibold focus:outline-none focus:border-[#118cd1]"
                 required
               />
             </div>
-          </div>
 
-          {errorMsg && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold text-center">
-              {errorMsg}
+            <div>
+              <label className="block text-xs font-bold text-[#6b8799] mb-1">
+                ตั้งรหัสผ่าน (Password) *
+              </label>
+              <input
+                type="password"
+                placeholder="อย่างน้อย 4 ตัวอักษร"
+                value={setupPassword}
+                onChange={(e) => setSetupPassword(e.target.value)}
+                className="w-full border-2 border-[#eae3cf] rounded-xl px-3 py-2.5 text-sm font-semibold focus:outline-none focus:border-[#118cd1]"
+                required
+              />
             </div>
-          )}
 
-          <button
-            type="submit"
-            className="w-full inline-flex items-center justify-center gap-2 bg-[#118cd1] hover:bg-[#0e76b2] text-white font-black py-3 rounded-xl text-sm shadow-sm transition cursor-pointer"
-          >
-            <LogIn className="w-4 h-4" />
-            เข้าสู่ระบบ
-          </button>
-        </form>
+            <div>
+              <label className="block text-xs font-bold text-[#6b8799] mb-1">
+                ยืนยันรหัสผ่าน *
+              </label>
+              <input
+                type="password"
+                placeholder="กรอกรหัสผ่านอีกครั้ง"
+                value={setupConfirmPassword}
+                onChange={(e) => setSetupConfirmPassword(e.target.value)}
+                className="w-full border-2 border-[#eae3cf] rounded-xl px-3 py-2.5 text-sm font-semibold focus:outline-none focus:border-[#118cd1]"
+                required
+              />
+            </div>
 
-        {!hasExplicitOwnerWithPassword && (
-          <div className="pt-4 border-t border-[#eae3cf] space-y-2">
+            {errorMsg && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold text-center">
+                {errorMsg}
+              </div>
+            )}
+
             <button
-              type="button"
-              onClick={() => persistLogin(DEFAULT_OWNER_PROFILE)}
-              className="w-full inline-flex items-center justify-center gap-2 bg-[#fef9ec] hover:bg-[#e8f5fd] text-[#0d3a57] border border-[#eae3cf] font-extrabold py-2.5 rounded-xl text-xs transition cursor-pointer"
+              type="submit"
+              className="w-full inline-flex items-center justify-center gap-2 bg-[#118cd1] hover:bg-[#0e76b2] text-white font-black py-3 rounded-xl text-sm shadow-sm transition cursor-pointer"
             >
-              <ShieldCheck className="w-4 h-4 text-[#118cd1]" />
-              เข้าใช้งานในฐานะ Owner (ค่าเริ่มต้น)
+              <UserPlus className="w-4 h-4" />
+              สร้างบัญชี Admin &amp; เข้าใช้งาน
             </button>
-            <p className="text-[11px] text-center text-[#6b8799]">
-              หากต้องการปิดปุ่มนี้ ให้สร้าง User ที่เป็น Role Owner พร้อมรหัสผ่านในหน้า ตั้งค่า → User
-            </p>
-          </div>
+          </form>
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label className="block text-xs font-bold text-[#6b8799] mb-1">
+                อีเมล หรือ ชื่อผู้ใช้งาน
+              </label>
+              <div className="relative">
+                <User className="w-4 h-4 text-[#6b8799] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="เช่น admin@shop.com หรือ ชื่อผู้ใช้งาน"
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  className="w-full border-2 border-[#eae3cf] rounded-xl pl-9 pr-3 py-2.5 text-sm font-semibold focus:outline-none focus:border-[#118cd1]"
+                  required
+                  autoFocus
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[#6b8799] mb-1">
+                รหัสผ่าน (Password)
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-[#6b8799] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="password"
+                  placeholder="กรอกรหัสผ่าน"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full border-2 border-[#eae3cf] rounded-xl pl-9 pr-3 py-2.5 text-sm font-semibold focus:outline-none focus:border-[#118cd1]"
+                  required
+                />
+              </div>
+            </div>
+
+            {errorMsg && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold text-center">
+                {errorMsg}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="w-full inline-flex items-center justify-center gap-2 bg-[#118cd1] hover:bg-[#0e76b2] text-white font-black py-3 rounded-xl text-sm shadow-sm transition cursor-pointer"
+            >
+              <LogIn className="w-4 h-4" />
+              เข้าสู่ระบบ
+            </button>
+          </form>
         )}
       </div>
     </div>

@@ -309,6 +309,7 @@ export interface ManagedAppUser {
   email: string;
   password?: string;
   role: string;
+  isAdmin?: boolean;
   allowedTabs: AppTabKey[];
   createdAt: string;
 }

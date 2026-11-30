@@ -166,7 +166,7 @@ export const SettingsView: React.FC<Props> = ({
       settings: {
         ...prev.settings,
         users: (prev.settings.users || []).map((u) =>
-          u.id === userId ? { ...u, role } : u
+          u.id === userId && !u.isAdmin ? { ...u, role } : u
         ),
       },
     }));
@@ -178,7 +178,7 @@ export const SettingsView: React.FC<Props> = ({
       settings: {
         ...prev.settings,
         users: (prev.settings.users || []).map((u) => {
-          if (u.id !== userId) return u;
+          if (u.id !== userId || u.isAdmin) return u;
           const exists = u.allowedTabs.includes(tab);
           return {
             ...u,
@@ -192,12 +192,14 @@ export const SettingsView: React.FC<Props> = ({
   };
 
   const handleDeleteManagedUser = (userId: string, name: string) => {
+    const target = (state.settings.users || []).find((u) => u.id === userId);
+    if (target?.isAdmin) return;
     if (!window.confirm(`ต้องการลบผู้ใช้งาน "${name}" ใช่หรือไม่?`)) return;
     onUpdateState((prev) => ({
       ...prev,
       settings: {
         ...prev.settings,
-        users: (prev.settings.users || []).filter((u) => u.id !== userId),
+        users: (prev.settings.users || []).filter((u) => u.id !== userId || u.isAdmin),
       },
     }));
   };
@@ -663,35 +665,45 @@ export const SettingsView: React.FC<Props> = ({
                       </div>
 
                       <div className="flex items-center gap-2">
-                        <select
-                          value={u.role}
-                          onChange={(e) => handleUpdateManagedUserRole(u.id, e.target.value)}
-                          className="bg-white border border-[#eae3cf] rounded-lg px-2.5 py-1 text-xs font-bold text-[#0d3a57]"
-                        >
-                          {Array.from(new Set([...availableRoles, u.role])).map((roleName) => (
-                            <option key={roleName} value={roleName}>
-                              {roleName}
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteManagedUser(u.id, u.name)}
-                          className="p-1.5 rounded-lg text-rose-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
-                          title="ลบผู้ใช้งาน"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        {u.isAdmin ? (
+                          <span className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-black">
+                            Admin หลัก (ห้ามลบ / สิทธิ์เต็ม)
+                          </span>
+                        ) : (
+                          <>
+                            <select
+                              value={u.role}
+                              onChange={(e) => handleUpdateManagedUserRole(u.id, e.target.value)}
+                              className="bg-white border border-[#eae3cf] rounded-lg px-2.5 py-1 text-xs font-bold text-[#0d3a57]"
+                            >
+                              {Array.from(new Set([...availableRoles, u.role])).map((roleName) => (
+                                <option key={roleName} value={roleName}>
+                                  {roleName}
+                                </option>
+                              ))}
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteManagedUser(u.id, u.name)}
+                              className="p-1.5 rounded-lg text-rose-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                              title="ลบผู้ใช้งาน"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
 
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {ALL_TABS.map((t) => {
-                        const checked = u.allowedTabs.includes(t.key);
+                        const checked = u.isAdmin ? true : u.allowedTabs.includes(t.key);
                         return (
                           <label
                             key={t.key}
-                            className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border cursor-pointer text-xs font-bold transition select-none ${
+                            className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition select-none ${
+                              u.isAdmin ? 'opacity-80 cursor-not-allowed' : 'cursor-pointer'
+                            } ${
                               checked
                                 ? 'bg-[#e8f5fd] border-[#118cd1] text-[#0d3a57]'
                                 : 'bg-white border-[#eae3cf] text-[#6b8799]'
@@ -700,8 +712,9 @@ export const SettingsView: React.FC<Props> = ({
                             <input
                               type="checkbox"
                               checked={checked}
+                              disabled={Boolean(u.isAdmin)}
                               onChange={() => handleToggleManagedUserTab(u.id, t.key)}
-                              className="w-3.5 h-3.5 accent-[#118cd1] rounded cursor-pointer"
+                              className="w-3.5 h-3.5 accent-[#118cd1] rounded"
                             />
                             <span className="truncate">{t.label}</span>
                           </label>

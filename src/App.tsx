@@ -285,6 +285,7 @@ export const App: React.FC<{
 
   const canAccessTab = (tab: ActiveTab): boolean => {
     if (matchedManagedUser) {
+      if (matchedManagedUser.isAdmin) return true;
       return matchedManagedUser.allowedTabs.includes(tab);
     }
     return tab === 'pos' || isOwner;
