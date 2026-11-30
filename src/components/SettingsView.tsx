@@ -45,6 +45,8 @@ import {
   Users,
   Plus,
   Trash2,
+  Download,
+  Upload,
 } from 'lucide-react';
 
 interface Props {
@@ -214,6 +216,122 @@ export const SettingsView: React.FC<Props> = ({
   const [promptPayNumber, setPromptPayNumber] = useState(state.settings.promptPayNumber || '');
   const [testStatus, setTestStatus] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
   const [testing, setTesting] = useState(false);
+
+  // Export / Import Master Data สำหรับย้ายเครื่อง
+  const masterFileInputRef = useRef<HTMLInputElement>(null);
+  const [masterTransferNotice, setMasterTransferNotice] = useState<{
+    type: 'ok' | 'err';
+    msg: string;
+  } | null>(null);
+
+  const handleExportMasterData = () => {
+    const payload = {
+      type: 'boothbook-master-data',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      masterData: {
+        shopName: state.settings.shopName,
+        branchName: state.settings.branchName,
+        promptPayNumber: state.settings.promptPayNumber || '',
+        priceCategories: state.settings.priceCategories,
+        users: state.settings.users || [],
+        customRoles: state.settings.customRoles || [],
+        ingredients: state.ingredients || [],
+        ingredientLots: state.ingredientLots || [],
+        packagingItems: state.packagingItems || [],
+        packagingLots: state.packagingLots || [],
+        recipes: state.recipes || [],
+      },
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const dateTag = new Date().toISOString().slice(0, 10);
+    a.download = `boothbook-master-data-${dateTag}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    setMasterTransferNotice({
+      type: 'ok',
+      msg: `ส่งออกไฟล์ Master Data เรียบร้อย (${state.recipes.length} เมนู, ${state.ingredients.length} วัตถุดิบ, ${state.packagingItems.length} Consumables)`,
+    });
+  };
+
+  const handleImportMasterData = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const md =
+        parsed?.type === 'boothbook-master-data' && parsed?.masterData
+          ? parsed.masterData
+          : parsed;
+
+      if (
+        !md ||
+        !Array.isArray(md.recipes) ||
+        !Array.isArray(md.ingredients)
+      ) {
+        throw new Error('ไฟล์ไม่ถูกต้อง กรุณาเลือกไฟล์ .json ที่ส่งออกจาก BoothBook');
+      }
+
+      const recipesCount = md.recipes.length;
+      const ingCount = md.ingredients.length;
+      const pkgCount = Array.isArray(md.packagingItems) ? md.packagingItems.length : 0;
+      const usersCount = Array.isArray(md.users) ? md.users.length : 0;
+
+      const confirmed = window.confirm(
+        `ต้องการนำเข้า Master Data จากไฟล์นี้ใช่หรือไม่?\n` +
+          `- เมนู & สูตร: ${recipesCount} รายการ\n` +
+          `- วัตถุดิบ: ${ingCount} รายการ\n` +
+          `- สินค้า Consumables: ${pkgCount} รายการ\n` +
+          `- ผู้ใช้งาน (Users): ${usersCount} รายการ\n\n` +
+          `(ข้อมูล Master Data เดิมในเครื่องนี้จะถูกแทนที่ด้วยข้อมูลจากไฟล์)`
+      );
+      if (!confirmed) return;
+
+      onUpdateState((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          shopName: typeof md.shopName === 'string' && md.shopName.trim() ? md.shopName : prev.settings.shopName,
+          branchName: typeof md.branchName === 'string' && md.branchName.trim() ? md.branchName : prev.settings.branchName,
+          promptPayNumber:
+            typeof md.promptPayNumber === 'string' ? md.promptPayNumber : prev.settings.promptPayNumber,
+          priceCategories: Array.isArray(md.priceCategories)
+            ? md.priceCategories
+            : prev.settings.priceCategories,
+          users: Array.isArray(md.users) ? md.users : prev.settings.users,
+          customRoles: Array.isArray(md.customRoles) ? md.customRoles : prev.settings.customRoles,
+        },
+        ingredients: md.ingredients,
+        ingredientLots: Array.isArray(md.ingredientLots) ? md.ingredientLots : [],
+        packagingItems: Array.isArray(md.packagingItems) ? md.packagingItems : [],
+        packagingLots: Array.isArray(md.packagingLots) ? md.packagingLots : [],
+        recipes: md.recipes,
+      }));
+
+      if (typeof md.shopName === 'string' && md.shopName.trim()) setShopName(md.shopName);
+      if (typeof md.branchName === 'string' && md.branchName.trim()) setBranchName(md.branchName);
+      if (typeof md.promptPayNumber === 'string') setPromptPayNumber(md.promptPayNumber);
+
+      setMasterTransferNotice({
+        type: 'ok',
+        msg: `นำเข้า Master Data สำเร็จ! (${recipesCount} เมนู, ${ingCount} วัตถุดิบ, ${pkgCount} Consumables)`,
+      });
+    } catch (err: any) {
+      setMasterTransferNotice({
+        type: 'err',
+        msg: err?.message || 'ไม่สามารถอ่านไฟล์ Master Data ได้',
+      });
+    }
+  };
 
   // Modal เลือกแพ็กเกจ (UI Preview / Mockup)
   const [showPackageModal, setShowPackageModal] = useState(false);
@@ -1104,6 +1222,66 @@ export const SettingsView: React.FC<Props> = ({
           </div>
         )}
       </div>
+
+      {/* ย้ายเครื่อง: ส่งออก / นำเข้าไฟล์ Master Data (.json) */}
+      <div className="bg-white rounded-2xl p-6 shadow-sm border border-[#eae3cf] space-y-4">
+        <div className="flex items-start gap-2.5">
+          <HardDrive className="w-5 h-5 text-[#118cd1] shrink-0 mt-0.5" />
+          <div>
+            <h2 className="text-lg font-extrabold text-[#0d3a57]">
+              ย้ายเครื่อง / สำรองไฟล์ Master Data (.json)
+            </h2>
+            <p className="text-xs text-[#6b8799] mt-0.5">
+              ดาวน์โหลดข้อมูล สูตร, เมนู, รูปภาพ, วัตถุดิบ, Consumables, Price Group และ User ออกเป็นไฟล์เดียว เพื่อนำไปอัปโหลดบนเครื่องใหม่ได้ทันที
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={handleExportMasterData}
+            className="inline-flex items-center gap-2 bg-[#118cd1] hover:bg-[#0e76b2] text-white font-bold px-4 py-2.5 rounded-xl text-xs shadow-sm transition cursor-pointer"
+          >
+            <Download className="w-4 h-4" />
+            ดาวน์โหลด Master Data (.json)
+          </button>
+
+          <input
+            ref={masterFileInputRef}
+            type="file"
+            accept=".json,application/json"
+            onChange={handleImportMasterData}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={() => masterFileInputRef.current?.click()}
+            className="inline-flex items-center gap-2 bg-[#fef9ec] hover:bg-[#e8f5fd] text-[#0d3a57] border border-[#eae3cf] font-extrabold px-4 py-2.5 rounded-xl text-xs transition cursor-pointer"
+          >
+            <Upload className="w-4 h-4 text-[#118cd1]" />
+            อัปโหลด Master Data จากไฟล์
+          </button>
+        </div>
+
+        {masterTransferNotice && (
+          <div
+            className={`p-3.5 rounded-xl text-xs font-bold flex items-center gap-2 ${
+              masterTransferNotice.type === 'ok'
+                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                : 'bg-rose-50 text-rose-800 border border-rose-200'
+            }`}
+          >
+            {masterTransferNotice.type === 'ok' ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            )}
+            <span>{masterTransferNotice.msg}</span>
+          </div>
+        )}
+      </div>
+
       {/* Modal เลือกแพ็กเกจ (UI Preview) */}
       {showPackageModal && (
         <div
