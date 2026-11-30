@@ -183,11 +183,15 @@ export async function loadStateFromDiskOrCloud(
     // ignore
   }
 
-  // 3. ถ้ามีข้อมูลที่แก้ไขในเครื่องและยังไม่ได้ยืนยันว่าซิงค์ขึ้น Cloud แล้ว ให้เก็บข้อมูลในเครื่องไว้ (ห้ามเอา Cloud เก่ามาทับ)
+  // 3. ถ้าเครื่องนี้มีข้อมูลที่ผู้ใช้เคยแก้ไข/บันทึกไว้แล้ว ให้ยึดข้อมูลในเครื่องเป็นหลักเสมอตอน Refresh
+  // เพื่อป้องกัน GViz cache เก่าจาก Google Sheets กลับมาทับสิ่งที่เพิ่งสร้างหรือลบไป
+  // (ถ้าต้องการดึงข้อมูลจากเครื่องอื่น ให้กดปุ่ม "ดึงข้อมูลจาก Cloud" ในหน้าตั้งค่า)
   const localTs = getTimestamp(LOCAL_UPDATED_AT_KEY);
   const cloudTs = getTimestamp(CLOUD_CONFIRMED_AT_KEY);
-  if (isStateDirty() || localTs > cloudTs) {
-    void pushDatabaseToGoogleSheets(bestLocalState);
+  if (localTs > 0 || isStateDirty()) {
+    if (isStateDirty() || localTs > cloudTs) {
+      void pushDatabaseToGoogleSheets(bestLocalState);
+    }
     return { state: bestLocalState, source: 'local' };
   }
 
