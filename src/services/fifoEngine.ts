@@ -210,15 +210,16 @@ export function resolveRecipeYieldMetrics(recipe: FlavorRecipe) {
     };
   }
 
-  // โหมดต่อ 1 ล็อตผลิต (per_batch): หากระบุจำนวนชิ้นที่ได้ต่อ 1 Batch (batchYieldCups) ให้ใช้ค่านั้นโดยตรง
+  // โหมดต่อ 1 ล็อตผลิต (per_batch): รองรับทั้งหน่วย กรัม (หารด้วย gramsPerCup) และหน่วย ถ้วย/ชิ้น (ใช้ batchYieldCups โดยตรง)
   const effectiveBatchGrams =
     recipe.batchYieldGrams && recipe.batchYieldGrams > 0
       ? recipe.batchYieldGrams
       : rawTotalBatchGrams;
   const servingGramsPerCup =
     recipe.gramsPerCup && recipe.gramsPerCup > 0 ? recipe.gramsPerCup : 80;
+  const isGramBatchUnit = recipe.batchYieldUnit === 'กรัม';
   const hasExplicitBatchCups =
-    typeof recipe.batchYieldCups === 'number' && recipe.batchYieldCups > 0;
+    !isGramBatchUnit && typeof recipe.batchYieldCups === 'number' && recipe.batchYieldCups > 0;
   const yieldCups = hasExplicitBatchCups
     ? recipe.batchYieldCups
     : effectiveBatchGrams > 0 && servingGramsPerCup > 0

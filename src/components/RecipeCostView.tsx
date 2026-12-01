@@ -1590,25 +1590,82 @@ export const RecipeCostView: React.FC<Props> = ({
                 </div>
               </div>
 
-              {/* ปริมาณทั้งหมดที่ได้ต่อ 1 Batch */}
-              <label className="flex items-center gap-2 bg-[#fef9ec] px-3 py-2 rounded-xl border border-[#eae3cf] text-xs font-bold shrink-0">
-                <span className="text-[#6b8799]">ปริมาณทั้งหมดต่อ 1 Batch:</span>
-                <input
-                  type="number"
-                  min={0.1}
-                  step="any"
-                  value={selectedRecipe.batchYieldCups || 1}
-                  onChange={(e) => {
-                    const val = parseFloat(e.target.value);
-                    handleUpdateRecipeField('mode', 'per_batch');
-                    handleUpdateRecipeField('batchYieldCups', isNaN(val) || val <= 0 ? 1 : val);
-                  }}
-                  className="w-20 bg-white border border-[#eae3cf] focus:border-[#118cd1] focus:outline-none rounded-lg px-2 py-1 text-right font-black text-[#118cd1]"
-                />
-                <span className="text-[#0d3a57] font-extrabold">
-                  {selectedRecipe.unitLabel || 'ชิ้น'}
-                </span>
-              </label>
+              {/* ปริมาณทั้งหมดที่ได้ต่อ 1 Batch (เลือกหน่วยได้: กรัม / ถ้วย / ชิ้น) */}
+              {(() => {
+                const batchUnit: 'กรัม' | 'ถ้วย' | 'ชิ้น' =
+                  selectedRecipe.batchYieldUnit ||
+                  (selectedRecipe.unitLabel === 'ถ้วย'
+                    ? 'ถ้วย'
+                    : selectedRecipe.unitLabel === 'กรัม'
+                      ? 'กรัม'
+                      : 'ชิ้น');
+                const isGram = batchUnit === 'กรัม';
+                return (
+                  <div className="flex flex-wrap items-center gap-2 bg-[#fef9ec] px-3 py-2 rounded-xl border border-[#eae3cf] text-xs font-bold shrink-0">
+                    <span className="text-[#6b8799]">ปริมาณทั้งหมดต่อ 1 Batch:</span>
+                    <input
+                      type="number"
+                      min={0.1}
+                      step="any"
+                      value={
+                        isGram
+                          ? selectedRecipe.batchYieldGrams || selectedCost.rawTotalBatchGrams || 0
+                          : selectedRecipe.batchYieldCups || 1
+                      }
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value);
+                        handleUpdateRecipeField('mode', 'per_batch');
+                        handleUpdateRecipeField('batchYieldUnit', batchUnit);
+                        if (isGram) {
+                          handleUpdateRecipeField(
+                            'batchYieldGrams',
+                            isNaN(val) || val <= 0 ? undefined : val
+                          );
+                        } else {
+                          handleUpdateRecipeField(
+                            'batchYieldCups',
+                            isNaN(val) || val <= 0 ? 1 : val
+                          );
+                        }
+                      }}
+                      className="w-20 bg-white border border-[#eae3cf] focus:border-[#118cd1] focus:outline-none rounded-lg px-2 py-1 text-right font-black text-[#118cd1]"
+                    />
+                    <select
+                      value={batchUnit}
+                      onChange={(e) => {
+                        const nextUnit = e.target.value as 'กรัม' | 'ถ้วย' | 'ชิ้น';
+                        handleUpdateRecipeField('mode', 'per_batch');
+                        handleUpdateRecipeField('batchYieldUnit', nextUnit);
+                        if (nextUnit === 'กรัม' && (!selectedRecipe.gramsPerCup || selectedRecipe.gramsPerCup <= 0)) {
+                          handleUpdateRecipeField('gramsPerCup', 80);
+                        }
+                      }}
+                      className="bg-white border border-[#eae3cf] focus:border-[#118cd1] focus:outline-none rounded-lg px-2 py-1 font-extrabold text-[#0d3a57] cursor-pointer"
+                    >
+                      <option value="กรัม">กรัม</option>
+                      <option value="ถ้วย">ถ้วย</option>
+                      <option value="ชิ้น">ชิ้น</option>
+                    </select>
+                    {isGram && (
+                      <label className="inline-flex items-center gap-1 text-[11px] text-[#6b8799] pl-1 border-l border-[#eae3cf]">
+                        <span>ต่อหน่วยขาย:</span>
+                        <input
+                          type="number"
+                          min={1}
+                          step="any"
+                          value={selectedRecipe.gramsPerCup || 80}
+                          onChange={(e) => {
+                            const g = Math.max(1, parseFloat(e.target.value) || 80);
+                            handleUpdateRecipeField('gramsPerCup', g);
+                          }}
+                          className="w-14 bg-white border border-[#eae3cf] focus:border-[#118cd1] focus:outline-none rounded-lg px-1.5 py-0.5 text-right font-black text-[#0d3a57]"
+                        />
+                        <span>กรัม</span>
+                      </label>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
 
             {/* แถบเลือก "ครั้งที่ทำ / การผลิตเติม Stock" ของสินค้านี้ (แต่ละครั้งใช้ปริมาณกรัมไม่เท่ากันได้) */}
