@@ -71,30 +71,27 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
     [state.sellingOptions]
   );
   const hasSellingOptions = sellingOptions.length > 0;
-  // null = ยังไม่ได้จิ้มเลือกตัวเลือก, '__normal__' = ขายปกติรายชิ้น, '<optionId>' = ใช้ Master ตัวเลือกนั้น
-  const [selectedOptionKey, setSelectedOptionKey] = useState<string | null>(null);
+  // '__normal__' = ขายปกติรายชิ้น (Default เสมอ), '<optionId>' = ใช้ Master ตัวเลือกนั้น
+  const [selectedOptionKey, setSelectedOptionKey] = useState<string>('__normal__');
   const [draftPicks, setDraftPicks] = useState<
     { id: string; name: string; category: string; price: number; priceCategoryId?: string }[]
   >([]);
-  const [needPickOptionWarning, setNeedPickOptionWarning] = useState(false);
-  const optionBarRef = useRef<HTMLDivElement | null>(null);
 
   const activeSellingOption = useMemo(
     () =>
-      selectedOptionKey && selectedOptionKey !== '__normal__'
+      selectedOptionKey !== '__normal__'
         ? sellingOptions.find((o) => o.id === selectedOptionKey) || null
         : null,
     [sellingOptions, selectedOptionKey]
   );
 
-  // ถ้าตัวเลือกที่เคยเลือกถูกลบออก ให้รีเซ็ต
+  // ถ้าตัวเลือกที่เคยเลือกถูกลบออก ให้กลับเป็นขายปกติ
   useEffect(() => {
     if (
-      selectedOptionKey &&
       selectedOptionKey !== '__normal__' &&
       !sellingOptions.some((o) => o.id === selectedOptionKey)
     ) {
-      setSelectedOptionKey(null);
+      setSelectedOptionKey('__normal__');
       setDraftPicks([]);
     }
   }, [sellingOptions, selectedOptionKey]);
@@ -202,15 +199,7 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
   }, [payMethod, cartTotal, promptPayNumber]);
 
   const handleAddProduct = (prod: (typeof products)[number]) => {
-    // กรณีมี Master ตัวเลือกการขาย แต่ยังไม่ได้จิ้มเลือกว่าจะขายแบบไหน
-    if (hasSellingOptions && !selectedOptionKey) {
-      setNeedPickOptionWarning(true);
-      optionBarRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      setTimeout(() => setNeedPickOptionWarning(false), 2400);
-      return;
-    }
-
-    // กรณีไม่ได้สร้างตัวเลือกไว้ หรือเลือก "ขายปกติ (รายชิ้น)"
+    // กรณีไม่ได้สร้างตัวเลือกไว้ หรือเลือก "ขายปกติ (รายชิ้น)" (Default)
     if (!hasSellingOptions || selectedOptionKey === '__normal__' || !activeSellingOption) {
       setCart((prev) => {
         const existing = prev.find((c) => !c.optionLabel && c.productId === prod.id);
@@ -416,30 +405,26 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
         )}
 
         {/* กลาง: รายการสินค้า */}
-        <div className={`${categories.length > 0 ? 'lg:col-span-6' : 'lg:col-span-8'} space-y-5`}>
-          {/* แถบเลือกตัวเลือกการขาย (แสดงเฉพาะเมื่อมีการสร้าง Master ตัวเลือกการขายไว้) */}
+        <div className={`${categories.length > 0 ? 'lg:col-span-6' : 'lg:col-span-8'} space-y-4`}>
+          {/* Bar เล็กๆ เลือกตัวเลือกการขาย (Default = ขายปกติ) */}
           {hasSellingOptions && (
-            <div
-              ref={optionBarRef}
-              className={`bg-white rounded-2xl p-3.5 border-2 shadow-sm space-y-2.5 transition ${
-                needPickOptionWarning
-                  ? 'border-amber-400 ring-2 ring-amber-300/60'
-                  : 'border-[#eae3cf]'
-              }`}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-extrabold text-[#0d3a57] flex items-center gap-1.5">
-                  <Layers className="w-4 h-4 text-[#118cd1]" />
-                  เลือกตัวเลือกการขายก่อนจิ้มสินค้า
-                </span>
-                {!selectedOptionKey && (
-                  <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">
-                    กรุณาจิ้มเลือกรูปแบบการขายด้านล่างก่อน
-                  </span>
-                )}
-              </div>
-
-              <div className="flex flex-wrap gap-2">
+            <div className="bg-white rounded-xl px-3 py-2 border border-[#eae3cf] shadow-xs space-y-2">
+              <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <Layers className="w-3.5 h-3.5 text-[#118cd1] shrink-0 mr-0.5" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedOptionKey('__normal__');
+                    setDraftPicks([]);
+                  }}
+                  className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                    selectedOptionKey === '__normal__'
+                      ? 'bg-[#118cd1] text-white shadow-2xs'
+                      : 'bg-[#fef9ec]/70 text-[#0d3a57] hover:bg-[#e8f5fd]'
+                  }`}
+                >
+                  ขายปกติ
+                </button>
                 {sellingOptions.map((opt) => {
                   const isActive = selectedOptionKey === opt.id;
                   return (
@@ -449,58 +434,35 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
                       onClick={() => {
                         setSelectedOptionKey(opt.id);
                         setDraftPicks([]);
-                        setNeedPickOptionWarning(false);
                       }}
-                      className={`px-3.5 py-2 rounded-xl border-2 text-left transition cursor-pointer ${
+                      title={`จิ้ม ${opt.itemsPerUnit} · ${describePricingMode(opt)}`}
+                      className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer inline-flex items-center gap-1.5 ${
                         isActive
-                          ? 'bg-[#118cd1] border-[#118cd1] text-white shadow-sm'
-                          : 'bg-[#fef9ec]/60 border-[#eae3cf] text-[#0d3a57] hover:border-[#90d4ec]'
+                          ? 'bg-[#118cd1] text-white shadow-2xs'
+                          : 'bg-[#fef9ec]/70 text-[#0d3a57] hover:bg-[#e8f5fd]'
                       }`}
                     >
-                      <div className="text-xs font-black">{opt.name}</div>
-                      <div
-                        className={`text-[10px] font-semibold ${
-                          isActive ? 'text-white/85' : 'text-[#6b8799]'
+                      <span>{opt.name}</span>
+                      <span
+                        className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full ${
+                          isActive ? 'bg-white/20 text-white' : 'bg-white text-[#6b8799]'
                         }`}
                       >
-                        จิ้ม {opt.itemsPerUnit} · {describePricingMode(opt)}
-                      </div>
+                        {opt.itemsPerUnit}
+                      </span>
                     </button>
                   );
                 })}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedOptionKey('__normal__');
-                    setDraftPicks([]);
-                    setNeedPickOptionWarning(false);
-                  }}
-                  className={`px-3.5 py-2 rounded-xl border-2 text-left transition cursor-pointer ${
-                    selectedOptionKey === '__normal__'
-                      ? 'bg-[#118cd1] border-[#118cd1] text-white shadow-sm'
-                      : 'bg-[#fef9ec]/60 border-[#eae3cf] text-[#0d3a57] hover:border-[#90d4ec]'
-                  }`}
-                >
-                  <div className="text-xs font-black">ขายปกติ (รายชิ้น)</div>
-                  <div
-                    className={`text-[10px] font-semibold ${
-                      selectedOptionKey === '__normal__' ? 'text-white/85' : 'text-[#6b8799]'
-                    }`}
-                  >
-                    เลือก 1 ชิ้น · ราคาปกติ
-                  </div>
-                </button>
               </div>
 
               {/* แถบแสดงความคืบหน้าเมื่อกำลังจิ้มหลายรส/หลายชิ้น */}
               {activeSellingOption && activeSellingOption.itemsPerUnit >= 2 && (
-                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#118cd1]/10 border border-[#118cd1]/25 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#118cd1]/10 text-[11px]">
                   <div className="font-bold text-[#0d3a57]">
                     กำลังเลือก <span className="text-[#118cd1] font-black">{activeSellingOption.name}</span>{' '}
                     ({draftPicks.length}/{activeSellingOption.itemsPerUnit})
                     {draftPicks.length > 0 && (
-                      <span className="ml-1.5 text-[#118cd1]">
+                      <span className="ml-1 text-[#118cd1]">
                         : {draftPicks.map((p) => p.name).join(' + ')}
                       </span>
                     )}
@@ -509,9 +471,9 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setDraftPicks([])}
-                      className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-500 hover:underline cursor-pointer"
+                      className="inline-flex items-center gap-0.5 font-bold text-rose-500 hover:underline cursor-pointer"
                     >
-                      <X className="w-3.5 h-3.5" /> ล้างที่เลือก
+                      <X className="w-3 h-3" /> ล้าง
                     </button>
                   )}
                 </div>
@@ -556,10 +518,8 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
                       const draftCount = draftPicks.filter((d) => d.id === prod.id).length;
                       const allowed =
                         !hasSellingOptions ||
-                        !selectedOptionKey ||
                         selectedOptionKey === '__normal__' ||
                         isProductAllowedForOption(prod, activeSellingOption);
-                      const isLockedBeforeOption = hasSellingOptions && !selectedOptionKey;
 
                       return (
                         <button
@@ -570,13 +530,11 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
                           className={`relative text-left p-3 rounded-2xl border transition-all duration-150 flex flex-col justify-between ${
                             !allowed
                               ? 'border-[#eae3cf] bg-white opacity-35 cursor-not-allowed'
-                              : isLockedBeforeOption
-                                ? 'border-[#eae3cf] bg-white opacity-70 cursor-pointer hover:border-amber-400'
-                                : draftCount > 0
-                                  ? 'border-[#118cd1] bg-[#118cd1]/10 ring-2 ring-[#118cd1] shadow-sm cursor-pointer active:scale-95'
-                                  : inCart
-                                    ? 'border-[#118cd1] bg-[#118cd1]/5 ring-2 ring-[#118cd1] shadow-sm cursor-pointer active:scale-95'
-                                    : 'border-[#eae3cf] bg-white hover:border-[#118cd1]/50 shadow-sm cursor-pointer active:scale-95'
+                              : draftCount > 0
+                                ? 'border-[#118cd1] bg-[#118cd1]/10 ring-2 ring-[#118cd1] shadow-sm cursor-pointer active:scale-95'
+                                : inCart
+                                  ? 'border-[#118cd1] bg-[#118cd1]/5 ring-2 ring-[#118cd1] shadow-sm cursor-pointer active:scale-95'
+                                  : 'border-[#eae3cf] bg-white hover:border-[#118cd1]/50 shadow-sm cursor-pointer active:scale-95'
                           }`}
                         >
                           {draftCount > 0 ? (
