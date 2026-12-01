@@ -220,6 +220,10 @@ export interface BoothEvent {
    */
   ingredientLotAllocations?: Record<string, EventIngredientLotAllocation[]>;
   /**
+   * รายการสินค้า Consumables (packagingItem.id) ที่ผู้ใช้เลือกนำมาใช้ในบูธนี้ (ค่าเริ่มต้นว่างเปล่า)
+   */
+  selectedPackagingItemIds?: string[];
+  /**
    * จำนวนแพ็กเกจจิ้งที่ใช้เพิ่มเติมนอกเหนือจากที่ผูกกับจำนวนถ้วย POS ในแต่ละบูธ
    * เช่น ช้อนชิม, ลูกค้าขอช้อนเพิ่ม, แก้วเสีย (key = packagingItem.id, value = จำนวนชิ้นที่ใช้เพิ่ม)
    */

@@ -165,6 +165,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
   const [manualIngId, setManualIngId] = useState<string>(state.ingredients[0]?.id || '');
   const [manualIngLotId, setManualIngLotId] = useState<string>('latest');
   const [manualIngGrams, setManualIngGrams] = useState<string>('');
+  const [addConsumableId, setAddConsumableId] = useState<string>('');
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -706,18 +707,69 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
   };
 
 
-  // ดึงรายการล็อตแพ็กเกจจิ้งที่เลือกใช้ในบูธนี้ (ค่าเริ่มต้นว่างเปล่าจนกว่าผู้ใช้จะกดเพิ่ม)
+  const handleAddConsumableToEvent = (itemId: string) => {
+    if (!selectedEvent || !itemId) return;
+    onUpdateState((prev) => ({
+      ...prev,
+      events: prev.events.map((ev) => {
+        if (ev.id !== selectedEvent.id) return ev;
+        const currentIds = ev.selectedPackagingItemIds || [];
+        if (currentIds.includes(itemId)) return ev;
+        return {
+          ...ev,
+          selectedPackagingItemIds: [...currentIds, itemId],
+        };
+      }),
+    }));
+    setAddConsumableId('');
+  };
+
+  const handleRemoveConsumableFromEvent = (itemId: string) => {
+    if (!selectedEvent) return;
+    onUpdateState((prev) => ({
+      ...prev,
+      events: prev.events.map((ev) => {
+        if (ev.id !== selectedEvent.id) return ev;
+        const nextIds = (ev.selectedPackagingItemIds || []).filter((id) => id !== itemId);
+        const nextAllocs = { ...(ev.packagingLotAllocations || {}) };
+        delete nextAllocs[itemId];
+        const nextExtra = { ...(ev.extraPackagingUsage || {}) };
+        delete nextExtra[itemId];
+        return {
+          ...ev,
+          selectedPackagingItemIds: nextIds,
+          packagingLotAllocations: nextAllocs,
+          extraPackagingUsage: nextExtra,
+        };
+      }),
+    }));
+  };
+
+  // ดึงรายการล็อตแพ็กเกจจิ้งที่เลือกใช้ในบูธนี้ (สำหรับ Consumable ที่เพิ่มเข้าบูธแล้ว: ใช้ล็อตแรกเป็นค่าเริ่มต้น 1 แถว)
   const getEffectivePackagingAllocations = (
     itemId: string,
     totalQtyNeeded: number
   ): EventPackagingLotAllocation[] => {
     if (!selectedEvent) return [];
     const existing = selectedEvent.packagingLotAllocations?.[itemId];
-    if (!existing || existing.length === 0) return [];
-    if (existing.length === 1 && existing[0].autoFillTotal !== false) {
-      return [{ ...existing[0], quantity: totalQtyNeeded }];
+    if (existing && existing.length > 0) {
+      if (existing.length === 1 && existing[0].autoFillTotal !== false) {
+        return [{ ...existing[0], quantity: totalQtyNeeded }];
+      }
+      return existing;
     }
-    return existing;
+    const itemLots = state.packagingLots
+      .filter((l) => l.itemId === itemId)
+      .sort((a, b) => a.purchaseDate.localeCompare(b.purchaseDate) || a.id.localeCompare(b.id));
+    if (itemLots.length === 0) return [];
+    return [
+      {
+        id: `alloc-default-${itemId}`,
+        lotId: itemLots[0].id,
+        quantity: totalQtyNeeded,
+        autoFillTotal: true,
+      },
+    ];
   };
 
   const updateEventPackagingAllocations = (
@@ -1733,9 +1785,53 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                 </span>
               </div>
 
+              {/* แถบเลือกเพิ่มสินค้า Consumable เข้าบูธนี้ */}
+              {(() => {
+                const selectedIds = new Set(selectedEvent.selectedPackagingItemIds || []);
+                const availableItems = state.packagingItems.filter((p) => !selectedIds.has(p.id));
+                const effectiveAddId =
+                  addConsumableId && availableItems.some((p) => p.id === addConsumableId)
+                    ? addConsumableId
+                    : availableItems[0]?.id || '';
+
+                return (
+                  <div className="flex flex-wrap items-center gap-2 bg-[#fef9ec] p-3 rounded-xl border border-[#eae3cf]">
+                    {availableItems.length === 0 ? (
+                      <span className="text-xs font-semibold text-[#6b8799]">
+                        {state.packagingItems.length === 0
+                          ? 'ยังไม่มีสินค้า Consumable ในคลัง (ไปเพิ่มได้ที่แท็บ คลังวัตถุดิบ → สินค้า Consumables)'
+                          : 'เพิ่มสินค้า Consumable ครบทุกรายการในคลังแล้ว'}
+                      </span>
+                    ) : (
+                      <>
+                        <select
+                          value={effectiveAddId}
+                          onChange={(e) => setAddConsumableId(e.target.value)}
+                          className="flex-1 min-w-[180px] bg-white border border-[#eae3cf] focus:border-[#118cd1] focus:outline-none rounded-lg px-3 py-2 text-xs font-bold text-[#0d3a57]"
+                        >
+                          {availableItems.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name} ({p.unit})
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => handleAddConsumableToEvent(effectiveAddId)}
+                          className="bg-[#118cd1] hover:bg-[#0e78b5] text-white text-xs font-extrabold px-3.5 py-2 rounded-lg inline-flex items-center gap-1 cursor-pointer transition shrink-0"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          เพิ่ม Consumable
+                        </button>
+                      </>
+                    )}
+                  </div>
+                );
+              })()}
+
               {pnl.packagingUsages.length === 0 ? (
-                <p className="text-sm text-[#6b8799] py-4 text-center">
-                  ยังไม่มีรายการวัสดุแพ็กเกจจิ้ง
+                <p className="text-sm text-[#6b8799] py-6 text-center bg-[#fef9ec]/50 rounded-xl border border-dashed border-[#eae3cf]">
+                  ยังไม่ได้เพิ่มสินค้า Consumable ในบูธนี้ เลือกด้านบนเพื่อเพิ่มได้เลย
                 </p>
               ) : (
                 <div className="space-y-3.5">
@@ -1776,7 +1872,17 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                               )
                             </span>
                           </div>
-                          <span className="text-[#118cd1]">{formatBaht(u.totalCost)}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[#118cd1]">{formatBaht(u.totalCost)}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveConsumableFromEvent(u.itemId)}
+                              className="text-xs text-rose-600 hover:bg-rose-50 px-2 py-1 rounded-lg font-bold inline-flex items-center gap-1 cursor-pointer transition"
+                              title={`ลบ ${u.itemName} ออกจากบูธนี้`}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" /> ลบ
+                            </button>
+                          </div>
                         </div>
 
                         {/* ช่องกรอกจำนวนที่ใช้เพิ่มในบูธนี้ เช่น ของแถม/ถุงหิ้ว / ลูกค้าขอเพิ่ม / ของเสีย */}
@@ -1842,19 +1948,21 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                                     <span className="text-[11px] font-extrabold px-2 py-0.5 rounded bg-[#90d4ec]/30 text-[#0d3a57]">
                                       เจ้าที่ {idx + 1} ที่นำมาใช้ในบูธนี้
                                     </span>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        handleRemovePackagingLotRow(
-                                          u.itemId,
-                                          idx,
-                                          u.totalQuantityNeeded
-                                        )
-                                      }
-                                      className="text-[11px] text-rose-600 hover:bg-rose-50 px-2 py-0.5 rounded font-bold inline-flex items-center gap-1 cursor-pointer"
-                                    >
-                                      <Trash2 className="w-3 h-3" /> ลบเจ้าที่ {idx + 1}
-                                    </button>
+                                    {allocations.length > 1 && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleRemovePackagingLotRow(
+                                            u.itemId,
+                                            idx,
+                                            u.totalQuantityNeeded
+                                          )
+                                        }
+                                        className="text-[11px] text-rose-600 hover:bg-rose-50 px-2 py-0.5 rounded font-bold inline-flex items-center gap-1 cursor-pointer"
+                                      >
+                                        <Trash2 className="w-3 h-3" /> ลบเจ้าที่ {idx + 1}
+                                      </button>
+                                    )}
                                   </div>
 
                                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
