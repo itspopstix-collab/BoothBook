@@ -1425,13 +1425,6 @@ export const RecipeCostView: React.FC<Props> = ({
                 <div className="flex flex-wrap items-center gap-3">
                   <button
                     type="button"
-                    onClick={() => setActiveSubTab('ingredients')}
-                    className="inline-flex items-center gap-1 text-xs font-extrabold text-[#118cd1] hover:underline cursor-pointer"
-                  >
-                    ดูคลังวัตถุดิบทั้งหมด ({state.ingredients.length}) →
-                  </button>
-                  <button
-                    type="button"
                     onClick={() => setShowQuickNewIngModal(true)}
                     className="text-xs font-extrabold text-emerald-700 hover:underline cursor-pointer"
                   >
