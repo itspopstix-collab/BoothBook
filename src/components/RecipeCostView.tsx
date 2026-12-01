@@ -1546,38 +1546,6 @@ export const RecipeCostView: React.FC<Props> = ({
                       />
                     </label>
                     <label className="flex items-center gap-1 bg-[#fef9ec] px-2.5 py-1 rounded-lg border border-[#eae3cf]">
-                      <span className="text-[#6b8799] font-bold">หมวดหมู่:</span>
-                      <select
-                        value={selectedRecipe.categoryId || ''}
-                        onChange={(e) => {
-                          const catId = e.target.value || null;
-                          const matchedCat = catId
-                            ? categoriesTable.find((c) => c.id === catId)
-                            : undefined;
-                          onUpdateState((prev) => ({
-                            ...prev,
-                            recipes: prev.recipes.map((r) =>
-                              r.id === selectedRecipe.id
-                                ? {
-                                    ...r,
-                                    categoryId: matchedCat ? matchedCat.id : null,
-                                    category: matchedCat ? matchedCat.name : '',
-                                  }
-                                : r
-                            ),
-                          }));
-                        }}
-                        className="bg-white border border-[#eae3cf] rounded px-1.5 py-0.5 font-bold text-[#0d3a57]"
-                      >
-                        <option value="">ไม่มีหมวดหมู่</option>
-                        {categoriesTable.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="flex items-center gap-1 bg-[#fef9ec] px-2.5 py-1 rounded-lg border border-[#eae3cf]">
                       <span className="text-[#6b8799] font-bold">หน่วยขาย:</span>
                       <input
                         type="text"
