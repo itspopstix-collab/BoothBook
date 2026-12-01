@@ -76,6 +76,15 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
   const [draftPicks, setDraftPicks] = useState<
     { id: string; name: string; category: string; price: number; priceCategoryId?: string }[]
   >([]);
+  // โหมดระบุราคาขายเอง (fixed_price): เลือกได้ 1 รายการตอน Preview + กรอกราคาที่จะขายก่อนเพิ่มเข้าบิล
+  const [customPricePreviewProd, setCustomPricePreviewProd] = useState<{
+    id: string;
+    name: string;
+    category: string;
+    price: number;
+    image?: string;
+  } | null>(null);
+  const [customPriceInput, setCustomPriceInput] = useState<string>('');
 
   const activeSellingOption = useMemo(
     () =>
@@ -229,6 +238,24 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
     // กรณีใช้ Master ตัวเลือกการขาย
     if (!isProductAllowedForOption(prod, activeSellingOption)) return;
 
+    // โหมดระบุราคาขายเองหน้า POS: เลือกได้แค่ 1 รายการตอน Preview แล้วกรอกราคาที่จะขายก่อนเพิ่มเข้าบิล
+    if (activeSellingOption.pricingMode === 'fixed_price') {
+      if (customPricePreviewProd?.id === prod.id) {
+        setCustomPricePreviewProd(null);
+        setCustomPriceInput('');
+      } else {
+        setCustomPricePreviewProd({
+          id: prod.id,
+          name: prod.name,
+          category: prod.category,
+          price: prod.price,
+          image: prod.image,
+        });
+        setCustomPriceInput(prod.price > 0 ? String(prod.price) : '');
+      }
+      return;
+    }
+
     const requiredCount = Math.max(1, activeSellingOption.itemsPerUnit || 1);
     const nextPicks = [
       ...draftPicks,
@@ -275,6 +302,40 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
       ];
     });
     setDraftPicks([]);
+  };
+
+  const handleConfirmCustomPricePreview = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!customPricePreviewProd || !activeSellingOption) return;
+    const parsedPrice = parseFloat(customPriceInput);
+    if (Number.isNaN(parsedPrice) || parsedPrice < 0) return;
+
+    const key = `${activeSellingOption.id}::${customPricePreviewProd.id}::${parsedPrice}`;
+    setCart((prev) => {
+      const existing = prev.find((c) => c.productId === key);
+      if (existing) {
+        return prev.map((c) => (c.id === existing.id ? { ...c, qty: c.qty + 1 } : c));
+      }
+      return [
+        ...prev,
+        {
+          id: `cart-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          productId: key,
+          name: customPricePreviewProd.name,
+          category: customPricePreviewProd.category,
+          unitPrice: parsedPrice,
+          qty: 1,
+          optionLabel: activeSellingOption.name,
+          flavorsPerCup: 1,
+          flavor1: customPricePreviewProd.name,
+          flavor2: '',
+          category1: customPricePreviewProd.category,
+          category2: '',
+        },
+      ];
+    });
+    setCustomPricePreviewProd(null);
+    setCustomPriceInput('');
   };
 
   const handleChangeQty = (cartItemId: string, delta: number) => {
@@ -416,6 +477,8 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
                   onClick={() => {
                     setSelectedOptionKey('__normal__');
                     setDraftPicks([]);
+                    setCustomPricePreviewProd(null);
+                    setCustomPriceInput('');
                   }}
                   className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer ${
                     selectedOptionKey === '__normal__'
@@ -434,8 +497,14 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
                       onClick={() => {
                         setSelectedOptionKey(opt.id);
                         setDraftPicks([]);
+                        setCustomPricePreviewProd(null);
+                        setCustomPriceInput('');
                       }}
-                      title={`จิ้ม ${opt.itemsPerUnit} · ${describePricingMode(opt)}`}
+                      title={
+                        opt.pricingMode === 'fixed_price'
+                          ? 'เลือก 1 รายการแล้วกรอกราคาขาย'
+                          : `จิ้ม ${opt.itemsPerUnit} · ${describePricingMode(opt)}`
+                      }
                       className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer inline-flex items-center gap-1.5 ${
                         isActive
                           ? 'bg-[#118cd1] text-white shadow-2xs'
@@ -443,20 +512,91 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
                       }`}
                     >
                       <span>{opt.name}</span>
-                      <span
-                        className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full ${
-                          isActive ? 'bg-white/20 text-white' : 'bg-white text-[#6b8799]'
-                        }`}
-                      >
-                        {opt.itemsPerUnit}
-                      </span>
+                      {opt.pricingMode !== 'fixed_price' && (
+                        <span
+                          className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full ${
+                            isActive ? 'bg-white/20 text-white' : 'bg-white text-[#6b8799]'
+                          }`}
+                        >
+                          {opt.itemsPerUnit}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
               </div>
 
+              {/* Preview + ช่องกรอกราคาที่จะขาย (สำหรับตัวเลือก "ระบุราคาขายเองเลย") */}
+              {activeSellingOption && activeSellingOption.pricingMode === 'fixed_price' && (
+                customPricePreviewProd ? (
+                  <form
+                    onSubmit={handleConfirmCustomPricePreview}
+                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#118cd1]/10 border border-[#118cd1]/30"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      {customPricePreviewProd.image && (
+                        <img
+                          src={customPricePreviewProd.image}
+                          alt={customPricePreviewProd.name}
+                          className="w-8 h-8 rounded-lg object-cover shrink-0 border border-white"
+                        />
+                      )}
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-[#0d3a57] truncate">
+                          {customPricePreviewProd.name}
+                        </div>
+                        <div className="text-[10px] font-bold text-[#6b8799]">
+                          ราคาปกติ {formatBaht(customPricePreviewProd.price, 0)} · กรอกราคาที่จะขาย
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="relative">
+                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-black text-[#6b8799]">
+                          ฿
+                        </span>
+                        <input
+                          type="number"
+                          min={0}
+                          step="any"
+                          required
+                          autoFocus
+                          placeholder="ราคาขาย"
+                          value={customPriceInput}
+                          onChange={(e) => setCustomPriceInput(e.target.value)}
+                          className="w-24 pl-6 pr-2 py-1.5 rounded-lg border-2 border-[#118cd1] bg-white text-xs font-black text-[#0d3a57] focus:outline-none"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#118cd1] hover:bg-[#0e76b2] text-white text-xs font-extrabold cursor-pointer shadow-2xs"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> เพิ่มเข้าบิล
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCustomPricePreviewProd(null);
+                          setCustomPriceInput('');
+                        }}
+                        className="p-1.5 rounded-lg text-[#6b8799] hover:text-rose-500 hover:bg-white cursor-pointer"
+                        title="ยกเลิก"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="px-2.5 py-1.5 rounded-lg bg-[#fef9ec]/80 text-[11px] font-bold text-[#6b8799]">
+                    แตะเลือกสินค้า 1 รายการด้านล่างเพื่อกรอกราคาที่จะขายก่อนเพิ่มเข้าบิล
+                  </div>
+                )
+              )}
+
               {/* แถบแสดงความคืบหน้าเมื่อกำลังจิ้มหลายรส/หลายชิ้น */}
-              {activeSellingOption && activeSellingOption.itemsPerUnit >= 2 && (
+              {activeSellingOption &&
+                activeSellingOption.pricingMode !== 'fixed_price' &&
+                activeSellingOption.itemsPerUnit >= 2 && (
                 <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#118cd1]/10 text-[11px]">
                   <div className="font-bold text-[#0d3a57]">
                     กำลังเลือก <span className="text-[#118cd1] font-black">{activeSellingOption.name}</span>{' '}
@@ -516,6 +656,7 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
                     {catProducts.map((prod) => {
                       const inCart = cart.find((c) => !c.optionLabel && c.productId === prod.id);
                       const draftCount = draftPicks.filter((d) => d.id === prod.id).length;
+                      const isPreviewSelected = customPricePreviewProd?.id === prod.id;
                       const allowed =
                         !hasSellingOptions ||
                         selectedOptionKey === '__normal__' ||
@@ -530,14 +671,18 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
                           className={`relative text-left p-3 rounded-2xl border transition-all duration-150 flex flex-col justify-between ${
                             !allowed
                               ? 'border-[#eae3cf] bg-white opacity-35 cursor-not-allowed'
-                              : draftCount > 0
+                              : isPreviewSelected || draftCount > 0
                                 ? 'border-[#118cd1] bg-[#118cd1]/10 ring-2 ring-[#118cd1] shadow-sm cursor-pointer active:scale-95'
                                 : inCart
                                   ? 'border-[#118cd1] bg-[#118cd1]/5 ring-2 ring-[#118cd1] shadow-sm cursor-pointer active:scale-95'
                                   : 'border-[#eae3cf] bg-white hover:border-[#118cd1]/50 shadow-sm cursor-pointer active:scale-95'
                           }`}
                         >
-                          {draftCount > 0 ? (
+                          {isPreviewSelected ? (
+                            <span className="absolute top-2 right-2 px-2 h-6 rounded-full bg-amber-500 text-white text-[10px] font-black flex items-center justify-center shadow">
+                              เลือกอยู่
+                            </span>
+                          ) : draftCount > 0 ? (
                             <span className="absolute top-2 right-2 min-w-6 h-6 px-1.5 rounded-full bg-amber-500 text-white text-xs font-black flex items-center justify-center shadow">
                               +{draftCount}
                             </span>

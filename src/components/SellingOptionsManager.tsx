@@ -35,7 +35,7 @@ const PRICING_MODE_OPTIONS: {
   {
     value: 'fixed_price',
     label: 'ระบุราคาขายเองเลย',
-    desc: 'กำหนดราคาขายตายตัวสำหรับตัวเลือกนี้ ไม่ว่าจะเลือกสินค้าตัวไหน',
+    desc: 'กรอกราคาขายหน้างานบนหน้า POS (เลือกสินค้าได้ 1 รายการตอน Preview แล้วใส่ราคาที่จะขายก่อนเพิ่มเข้าบิล)',
   },
 ];
 
@@ -44,7 +44,7 @@ export function describePricingMode(opt: SellingOption): string {
     case 'half_sum':
       return 'หารครึ่งแล้วบวกกัน';
     case 'fixed_price':
-      return `ราคาตายตัว ${formatBaht(opt.fixedPrice || 0, 0)}`;
+      return 'ระบุราคาเองหน้า POS';
     case 'sum_plus_addon':
       return `ราคาสินค้า + ${formatBaht(opt.addonPrice || 0, 0)}`;
     case 'normal':
@@ -120,16 +120,17 @@ export const SellingOptionsManager: React.FC<Props> = ({ state, onUpdateState })
     const trimmed = name.trim();
     if (!trimmed) return;
 
-    const cleanItems = Math.max(1, Math.min(10, Math.round(Number(itemsPerUnit) || 1)));
-    const parsedFixed = Math.max(0, parseFloat(fixedPrice) || 0);
-    const parsedAddon = Math.max(0, parseFloat(addonPrice) || 0);
+    const cleanItems =
+      pricingMode === 'fixed_price'
+        ? 1
+        : Math.max(1, Math.min(10, Math.round(Number(itemsPerUnit) || 1)));
 
     const payload: Omit<SellingOption, 'id' | 'sortOrder' | 'createdAt'> = {
       name: trimmed,
       itemsPerUnit: cleanItems,
       pricingMode,
-      fixedPrice: pricingMode === 'fixed_price' ? parsedFixed : undefined,
-      addonPrice: pricingMode === 'sum_plus_addon' ? parsedAddon : undefined,
+      fixedPrice: undefined,
+      addonPrice: undefined,
       allowedCategoryIds: scopeMode === 'custom' ? allowedCategoryIds : [],
       allowedRecipeIds: scopeMode === 'custom' ? allowedRecipeIds : [],
     };
@@ -193,48 +194,50 @@ export const SellingOptionsManager: React.FC<Props> = ({ state, onUpdateState })
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="sm:col-span-2">
+            <div className={pricingMode === 'fixed_price' ? 'sm:col-span-3' : 'sm:col-span-2'}>
               <label className="block text-xs font-bold text-[#6b8799] mb-1">
                 ชื่อตัวเลือกการขาย *
               </label>
               <input
                 type="text"
                 required
-                placeholder="เช่น 1 Scoop (2 รส), 1 Scoop (1 รส), Affogato"
+                placeholder="เช่น 1 Scoop (2 รส), ลดราคาพิเศษ, ระบุราคาเอง"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 className="w-full border-2 border-[#eae3cf] rounded-xl px-3 py-2 text-sm font-bold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
               />
             </div>
-            <div>
-              <label className="block text-xs font-bold text-[#6b8799] mb-1">
-                จำนวนที่ต้องจิ้ม (รส/ชิ้น) *
-              </label>
-              <div className="flex items-center gap-1.5">
-                {[1, 2, 3].map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    onClick={() => setItemsPerUnit(n)}
-                    className={`flex-1 py-2 rounded-xl text-xs font-black border-2 transition cursor-pointer ${
-                      itemsPerUnit === n
-                        ? 'bg-[#118cd1] border-[#118cd1] text-white'
-                        : 'bg-[#fef9ec]/60 border-[#eae3cf] text-[#0d3a57] hover:border-[#90d4ec]'
-                    }`}
-                  >
-                    {n}
-                  </button>
-                ))}
-                <input
-                  type="number"
-                  min={1}
-                  max={10}
-                  value={itemsPerUnit}
-                  onChange={(e) => setItemsPerUnit(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                  className="w-12 border-2 border-[#eae3cf] rounded-xl px-1.5 py-2 text-xs font-black text-center text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
-                />
+            {pricingMode !== 'fixed_price' && (
+              <div>
+                <label className="block text-xs font-bold text-[#6b8799] mb-1">
+                  จำนวนที่ต้องจิ้ม (รส/ชิ้น) *
+                </label>
+                <div className="flex items-center gap-1.5">
+                  {[1, 2, 3].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setItemsPerUnit(n)}
+                      className={`flex-1 py-2 rounded-xl text-xs font-black border-2 transition cursor-pointer ${
+                        itemsPerUnit === n
+                          ? 'bg-[#118cd1] border-[#118cd1] text-white'
+                          : 'bg-[#fef9ec]/60 border-[#eae3cf] text-[#0d3a57] hover:border-[#90d4ec]'
+                      }`}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                  <input
+                    type="number"
+                    min={1}
+                    max={10}
+                    value={itemsPerUnit}
+                    onChange={(e) => setItemsPerUnit(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                    className="w-12 border-2 border-[#eae3cf] rounded-xl px-1.5 py-2 text-xs font-black text-center text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
+                  />
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
           {/* วิธีคิดราคา */}
@@ -274,42 +277,6 @@ export const SellingOptionsManager: React.FC<Props> = ({ state, onUpdateState })
               })}
             </div>
           </div>
-
-          {pricingMode === 'fixed_price' && (
-            <div>
-              <label className="block text-xs font-bold text-[#6b8799] mb-1">
-                ระบุราคาขายตายตัว (฿) *
-              </label>
-              <input
-                type="number"
-                min={0}
-                step="any"
-                required
-                placeholder="เช่น 95"
-                value={fixedPrice}
-                onChange={(e) => setFixedPrice(e.target.value)}
-                className="w-full sm:w-52 border-2 border-[#eae3cf] rounded-xl px-3 py-2 text-sm font-black text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
-              />
-            </div>
-          )}
-
-          {pricingMode === 'sum_plus_addon' && (
-            <div>
-              <label className="block text-xs font-bold text-[#6b8799] mb-1">
-                ราคาที่บวกเพิ่มจากราคาสินค้า (+฿) *
-              </label>
-              <input
-                type="number"
-                min={0}
-                step="any"
-                required
-                placeholder="เช่น 40"
-                value={addonPrice}
-                onChange={(e) => setAddonPrice(e.target.value)}
-                className="w-full sm:w-52 border-2 border-[#eae3cf] rounded-xl px-3 py-2 text-sm font-black text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
-              />
-            </div>
-          )}
 
           {/* สินค้าที่เข้าร่วม */}
           <div className="space-y-2.5 pt-1 border-t border-[#eae3cf]">
