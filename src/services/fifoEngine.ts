@@ -366,7 +366,7 @@ export function runFifoSimulation(state: AppDatabaseState): SystemSimulationResu
         purchaseDate: l.purchaseDate,
         vendor: l.vendor,
         initialQty: l.quantity,
-        usedQty: Math.max(0, manualAdj),
+        usedQty: manualAdj,
         remainingQty: Math.max(0, l.quantity - manualAdj),
         unitCost: l.unitCost,
         totalPrice: l.totalPrice,
@@ -407,6 +407,14 @@ export function runFifoSimulation(state: AppDatabaseState): SystemSimulationResu
       packagingLotStates,
       ingredientLotStates
     );
+  }
+
+  // สรุปยอดคงเหลือและยอดใช้ไป (ซื้อมา - คงเหลือ) ของแต่ละล็อตหลังหักยอดขาย + ยอดปรับ Manual
+  for (const lots of Object.values(packagingLotStates)) {
+    for (const lot of lots) {
+      lot.remainingQty = Math.max(0, Math.round((lot.initialQty - lot.usedQty) * 100) / 100);
+      lot.usedQty = Math.max(0, Math.round((lot.initialQty - lot.remainingQty) * 100) / 100);
+    }
   }
 
   return {
