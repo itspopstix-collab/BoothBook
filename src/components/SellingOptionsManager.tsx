@@ -37,11 +37,6 @@ const PRICING_MODE_OPTIONS: {
     label: 'ระบุราคาขายเองเลย',
     desc: 'กำหนดราคาขายตายตัวสำหรับตัวเลือกนี้ ไม่ว่าจะเลือกสินค้าตัวไหน',
   },
-  {
-    value: 'sum_plus_addon',
-    label: 'ราคาสินค้า + บวกเพิ่ม',
-    desc: 'นำราคาปกติของสินค้าที่เลือก บวกเพิ่มราคาเสริม (เช่น +฿40 สำหรับ Affogato / โคน)',
-  },
 ];
 
 export function describePricingMode(opt: SellingOption): string {
@@ -95,7 +90,9 @@ export const SellingOptionsManager: React.FC<Props> = ({ state, onUpdateState })
     setEditingId(opt.id);
     setName(opt.name);
     setItemsPerUnit(opt.itemsPerUnit || 1);
-    setPricingMode(opt.pricingMode && opt.pricingMode !== 'normal' ? opt.pricingMode : 'half_sum');
+    setPricingMode(
+      opt.pricingMode === 'fixed_price' ? 'fixed_price' : 'half_sum'
+    );
     setFixedPrice(opt.fixedPrice != null ? String(opt.fixedPrice) : '');
     setAddonPrice(opt.addonPrice != null ? String(opt.addonPrice) : '');
     const hasCustomScope =
@@ -245,7 +242,7 @@ export const SellingOptionsManager: React.FC<Props> = ({ state, onUpdateState })
             <label className="block text-xs font-bold text-[#6b8799]">
               วิธีคิดราคาสำหรับตัวเลือกนี้ *
             </label>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {PRICING_MODE_OPTIONS.map((opt) => {
                 const active = pricingMode === opt.value;
                 return (
