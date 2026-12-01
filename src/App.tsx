@@ -308,8 +308,8 @@ export const App: React.FC<{
     { id: 'pos', label: 'แคชเชียร์ POS', icon: <ShoppingBag className="w-5 h-5 shrink-0" /> },
     { id: 'events', label: 'ออกบูธ & P&L', icon: <BarChart3 className="w-5 h-5 shrink-0" />, ownerOnly: true },
     { id: 'recipes', label: 'สินค้า', icon: <IceCream className="w-5 h-5 shrink-0" />, ownerOnly: true },
-    { id: 'price_groups', label: 'Price Group', icon: <Tags className="w-5 h-5 shrink-0" />, ownerOnly: true },
     { id: 'warehouse', label: 'คลังวัตถุดิบ', icon: <Package className="w-5 h-5 shrink-0" />, ownerOnly: true },
+    { id: 'price_groups', label: 'Price Group', icon: <Tags className="w-5 h-5 shrink-0" />, ownerOnly: true },
     { id: 'settings', label: 'ตั้งค่า', icon: <Settings className="w-5 h-5 shrink-0" />, ownerOnly: true },
   ];
 

@@ -265,8 +265,8 @@ export const SettingsView: React.FC<Props> = ({
     { key: 'pos', label: 'แคชเชียร์ POS' },
     { key: 'events', label: 'ออกบูธ & P&L' },
     { key: 'recipes', label: 'สินค้า' },
-    { key: 'price_groups', label: 'Price Group' },
     { key: 'warehouse', label: 'คลังวัตถุดิบ' },
+    { key: 'price_groups', label: 'Price Group' },
     { key: 'settings', label: 'ตั้งค่า' },
   ];
   const [newUserName, setNewUserName] = useState('');
