@@ -1398,144 +1398,62 @@ export const RecipeCostView: React.FC<Props> = ({
                 })()}
 
                 <div className="flex justify-between text-xs pt-2 border-t border-[#eae3cf]">
-                  <span className="text-[#6b8799]">1. ต้นทุนวัตถุดิบ (สั่ง 1 ถ้วยเต็ม):</span>
+                  <span className="text-[#6b8799]">ต้นทุนวัตถุดิบ (สั่ง 1 ถ้วยเต็ม):</span>
                   <b className="text-[#0d3a57]">
                     {formatBaht(selectedCost.ingredientCostPerFullCup)}
                   </b>
                 </div>
 
-                <div className="pt-2 border-t border-[#eae3cf] space-y-2">
-                  <div className="flex justify-between text-xs font-bold text-[#0d3a57]">
-                    <span className="flex items-center gap-1">
-                      <Package className="w-3.5 h-3.5 text-[#118cd1]" />
-                      2. ต้นทุนแพ็กเกจจิ้งต่อ 1 ชิ้น (เลือก Consumable &amp; ล็อต):
-                    </span>
-                    <span>{formatBaht(selectedCost.packagingCostPerCup)}</span>
-                  </div>
-
-                  {state.packagingItems.length === 0 ? (
-                    <div className="text-[11px] text-[#6b8799] pl-4">
-                      ยังไม่มีสินค้า Consumables ในคลัง
-                    </div>
-                  ) : (
-                    <div className="space-y-1.5 pl-1">
-                      {state.packagingItems.map((pkg) => {
-                        const baseSelections = Array.isArray(selectedRecipe.packagingSelections)
-                          ? selectedRecipe.packagingSelections
-                          : state.packagingItems
-                              .filter(
-                                (p) =>
-                                  p.usagePerCup > 0 &&
-                                  (p.applyToType === 'all' || p.applyToType === 'gelato')
-                              )
-                              .map((p) => ({ itemId: p.id, lotId: 'fifo' }));
-
-                        const currentSel = baseSelections.find((s) => s.itemId === pkg.id);
-                        const isChecked = !!currentSel;
-                        const itemLots = state.packagingLots
-                          .filter((l) => l.itemId === pkg.id)
-                          .sort(
-                            (a, b) =>
-                              a.purchaseDate.localeCompare(b.purchaseDate) ||
-                              a.id.localeCompare(b.id)
-                          );
-                        const breakdownItem = selectedCost.packagingBreakdown.find(
-                          (b) => b.itemId === pkg.id
-                        );
-
-                        const handleTogglePkg = () => {
-                          const nextSelections = isChecked
-                            ? baseSelections.filter((s) => s.itemId !== pkg.id)
-                            : [...baseSelections, { itemId: pkg.id, lotId: 'fifo' }];
-                          handleUpdateRecipeField('packagingSelections', nextSelections);
-                        };
-
-                        const handleChangePkgLot = (lotId: string) => {
-                          const nextSelections = baseSelections.map((s) =>
-                            s.itemId === pkg.id ? { ...s, lotId } : s
-                          );
-                          handleUpdateRecipeField('packagingSelections', nextSelections);
-                        };
-
-                        return (
-                          <div
-                            key={pkg.id}
-                            className={`flex flex-wrap items-center justify-between gap-2 p-2 rounded-lg border text-[11px] transition ${
-                              isChecked
-                                ? 'bg-white border-[#eae3cf]'
-                                : 'bg-white/40 border-transparent opacity-60'
-                            }`}
-                          >
-                            <label className="inline-flex items-center gap-1.5 cursor-pointer font-bold text-[#0d3a57]">
-                              <input
-                                type="checkbox"
-                                checked={isChecked}
-                                onChange={handleTogglePkg}
-                                className="rounded border-[#cbd5e1] text-[#118cd1] focus:ring-[#118cd1] cursor-pointer"
-                              />
-                              <span>
-                                {pkg.name} (×{pkg.usagePerCup > 0 ? pkg.usagePerCup : 1})
-                              </span>
-                            </label>
-
-                            <div className="flex items-center gap-2">
-                              {isChecked && (
-                                <select
-                                  value={currentSel?.lotId || 'fifo'}
-                                  onChange={(e) => handleChangePkgLot(e.target.value)}
-                                  className="bg-[#fef9ec] border border-[#eae3cf] rounded-md px-2 py-0.5 text-[11px] font-bold text-[#0d3a57] focus:outline-none focus:border-[#118cd1] cursor-pointer max-w-[175px]"
-                                >
-                                  <option value="fifo">FIFO อัตโนมัติ</option>
-                                  {itemLots.map((lot, idx) => (
-                                    <option key={lot.id} value={lot.id}>
-                                      Lot #{idx + 1} · {lot.vendor} ({formatBaht(lot.unitCost, 2)})
-                                    </option>
-                                  ))}
-                                </select>
-                              )}
-                              <span className="font-extrabold text-[#0d3a57] min-w-[46px] text-right">
-                                {isChecked ? formatBaht(breakdownItem?.cost || 0) : '฿0.00'}
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
                 <div className="pt-3 border-t-2 border-[#eae3cf] flex justify-between items-baseline">
-                  <span className="font-extrabold text-[#0d3a57]">รวมต้นทุนทั้งสิ้น / 1 ชิ้น:</span>
+                  <span className="font-extrabold text-[#0d3a57]">รวมต้นทุนวัตถุดิบ / 1 ชิ้น:</span>
                   <span className="text-xl font-black text-[#118cd1]">
-                    {formatBaht(selectedCost.totalFullCupCost)}
+                    {formatBaht(selectedCost.ingredientCostPerFullCup)}
                   </span>
                 </div>
               </div>
 
-              {/* เปรียบเทียบกับราคาขายใน POS */}
-              <div className="bg-emerald-50/70 rounded-xl p-4 border border-emerald-200 space-y-2 flex flex-col justify-between">
-                <div className="space-y-2">
-                  <div className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-800">
-                    <Sparkles className="w-4 h-4 text-emerald-600" />
-                    กำไรต่อชิ้นเมื่อขายใน POS
+              {/* เปรียบเทียบกับราคาขายใน POS (ไม่รวม Consumables) */}
+              {(() => {
+                const ingOnlyCost = selectedCost.ingredientCostPerFullCup;
+                const ingOnlyProfit = selectedCost.sellingPriceSingle - ingOnlyCost;
+                const ingOnlyMargin =
+                  selectedCost.sellingPriceSingle > 0
+                    ? (ingOnlyProfit / selectedCost.sellingPriceSingle) * 100
+                    : 0;
+                return (
+                  <div className="bg-emerald-50/70 rounded-xl p-4 border border-emerald-200 space-y-2 flex flex-col justify-between">
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-800">
+                        <Sparkles className="w-4 h-4 text-emerald-600" />
+                        กำไรต่อชิ้นเมื่อขายใน POS
+                      </div>
+                      <div className="flex justify-between text-xs">
+                        <span className="text-emerald-900">
+                          ราคาขาย 1 ชิ้น{selectedRecipe.category ? ` (${selectedRecipe.category})` : ''}:
+                        </span>
+                        <b className="text-emerald-950">
+                          {formatBaht(selectedCost.sellingPriceSingle)}
+                        </b>
+                      </div>
+                      <div className="flex justify-between text-xs">
+                        <span className="text-emerald-900">หัก ต้นทุนวัตถุดิบ:</span>
+                        <b className="text-rose-700">-{formatBaht(ingOnlyCost)}</b>
+                      </div>
+                    </div>
+                    <div className="pt-2 border-t border-emerald-200 flex justify-between items-baseline">
+                      <span className="text-xs font-extrabold text-emerald-900">กำไรขั้นต้น / ชิ้น:</span>
+                      <span
+                        className={`text-lg font-black ${
+                          ingOnlyProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'
+                        }`}
+                      >
+                        {ingOnlyProfit >= 0 ? '+' : ''}
+                        {formatBaht(ingOnlyProfit)} ({ingOnlyMargin.toFixed(1)}%)
+                      </span>
+                    </div>
                   </div>
-                  <div className="flex justify-between text-xs">
-                    <span className="text-emerald-900">ราคาขาย 1 ชิ้น ({selectedRecipe.category}):</span>
-                    <b className="text-emerald-950">{formatBaht(selectedCost.sellingPriceSingle)}</b>
-                  </div>
-                  <div className="flex justify-between text-xs">
-                    <span className="text-emerald-900">หัก ต้นทุนวัตถุดิบ + แพ็กเกจ:</span>
-                    <b className="text-rose-700">-{formatBaht(selectedCost.totalFullCupCost)}</b>
-                  </div>
-                </div>
-                <div className="pt-2 border-t border-emerald-200 flex justify-between items-baseline">
-                  <span className="text-xs font-extrabold text-emerald-900">กำไรขั้นต้น / ชิ้น:</span>
-                  <span className="text-lg font-black text-emerald-700">
-                    +{formatBaht(selectedCost.grossProfitSingle)} (
-                    {selectedCost.grossMarginPct.toFixed(1)}%)
-                  </span>
-                </div>
-              </div>
+                );
+              })()}
             </div>
           </div>
 
