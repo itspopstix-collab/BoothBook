@@ -87,6 +87,11 @@ export interface SellingOption {
   createdAt?: string;
 }
 
+export interface RecipePackagingSelection {
+  itemId: string;
+  lotId?: string; // 'fifo' หรือ specific PackagingLot.id
+}
+
 export interface FlavorRecipe {
   id: string;
   name: string; // ชื่อสินค้า / เมนู
@@ -99,6 +104,7 @@ export interface FlavorRecipe {
   mode: 'per_cup' | 'per_batch';
   batchYieldCups: number; // จำนวนชิ้น/หน่วยที่ได้ต่อ 1 ล็อตผลิต
   batchYieldUnit?: 'กรัม' | 'ถ้วย' | 'ชิ้น'; // หน่วยของปริมาณทั้งหมดต่อ 1 Batch
+  packagingSelections?: RecipePackagingSelection[]; // เลือก Consumables และล็อตที่ใช้คำนวณต้นทุนแพ็กเกจจิ้งของสินค้านี้
   /**
    * น้ำหนัก/ปริมาณรวมที่ได้ต่อ 1 ล็อตผลิต (กรัม)
    * หากไม่ระบุ (หรือเป็น 0) ระบบจะใช้ผลรวมน้ำหนักกรัมของวัตถุดิบทั้งหมดในสูตรอัตโนมัติ

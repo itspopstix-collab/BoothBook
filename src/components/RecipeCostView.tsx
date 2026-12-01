@@ -1154,7 +1154,7 @@ export const RecipeCostView: React.FC<Props> = ({
           <div className="bg-white rounded-2xl p-5 shadow-sm border border-[#eae3cf] space-y-4">
             <h3 className="font-extrabold text-[#0d3a57] flex items-center gap-2">
               <Calculator className="w-5 h-5 text-[#118cd1]" />
-              สรุปโครงสร้างต้นทุนต่อชิ้น ({selectedRecipe.name})
+              คำนวนสูตร/ต้นทุน/กำไร ({selectedRecipe.name})
             </h3>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1398,40 +1398,110 @@ export const RecipeCostView: React.FC<Props> = ({
                 })()}
 
                 <div className="flex justify-between text-xs pt-2 border-t border-[#eae3cf]">
-                  <span className="text-[#6b8799]">1. ต้นทุนวัตถุดิบ (สั่ง 1 ชิ้นเต็มถ้วย):</span>
+                  <span className="text-[#6b8799]">1. ต้นทุนวัตถุดิบ (สั่ง 1 ถ้วยเต็ม):</span>
                   <b className="text-[#0d3a57]">
                     {formatBaht(selectedCost.ingredientCostPerFullCup)}
                   </b>
                 </div>
 
-                <div className="flex justify-between text-xs">
-                  <span className="text-[#6b8799]">
-                    • กรณีลูกค้าสั่ง 2 ชิ้นในถ้วยเดียว (ครึ่งถ้วย):
-                  </span>
-                  <b className="text-[#0d3a57]">
-                    {formatBaht(selectedCost.ingredientCostPerHalfCup)}
-                  </b>
-                </div>
-
-                <div className="pt-2 border-t border-[#eae3cf] space-y-1">
+                <div className="pt-2 border-t border-[#eae3cf] space-y-2">
                   <div className="flex justify-between text-xs font-bold text-[#0d3a57]">
                     <span className="flex items-center gap-1">
                       <Package className="w-3.5 h-3.5 text-[#118cd1]" />
-                      2. ต้นทุนแพ็กเกจจิ้งต่อ 1 ชิ้น (FIFO):
+                      2. ต้นทุนแพ็กเกจจิ้งต่อ 1 ชิ้น (เลือก Consumable &amp; ล็อต):
                     </span>
                     <span>{formatBaht(selectedCost.packagingCostPerCup)}</span>
                   </div>
-                  {selectedCost.packagingBreakdown.map((pk) => (
-                    <div
-                      key={pk.itemId}
-                      className="flex justify-between text-[11px] text-[#6b8799] pl-4"
-                    >
-                      <span>
-                        - {pk.name} (×{pk.usagePerCup})
-                      </span>
-                      <span>{formatBaht(pk.cost)}</span>
+
+                  {state.packagingItems.length === 0 ? (
+                    <div className="text-[11px] text-[#6b8799] pl-4">
+                      ยังไม่มีสินค้า Consumables ในคลัง
                     </div>
-                  ))}
+                  ) : (
+                    <div className="space-y-1.5 pl-1">
+                      {state.packagingItems.map((pkg) => {
+                        const baseSelections = Array.isArray(selectedRecipe.packagingSelections)
+                          ? selectedRecipe.packagingSelections
+                          : state.packagingItems
+                              .filter(
+                                (p) =>
+                                  p.usagePerCup > 0 &&
+                                  (p.applyToType === 'all' || p.applyToType === 'gelato')
+                              )
+                              .map((p) => ({ itemId: p.id, lotId: 'fifo' }));
+
+                        const currentSel = baseSelections.find((s) => s.itemId === pkg.id);
+                        const isChecked = !!currentSel;
+                        const itemLots = state.packagingLots
+                          .filter((l) => l.itemId === pkg.id)
+                          .sort(
+                            (a, b) =>
+                              a.purchaseDate.localeCompare(b.purchaseDate) ||
+                              a.id.localeCompare(b.id)
+                          );
+                        const breakdownItem = selectedCost.packagingBreakdown.find(
+                          (b) => b.itemId === pkg.id
+                        );
+
+                        const handleTogglePkg = () => {
+                          const nextSelections = isChecked
+                            ? baseSelections.filter((s) => s.itemId !== pkg.id)
+                            : [...baseSelections, { itemId: pkg.id, lotId: 'fifo' }];
+                          handleUpdateRecipeField('packagingSelections', nextSelections);
+                        };
+
+                        const handleChangePkgLot = (lotId: string) => {
+                          const nextSelections = baseSelections.map((s) =>
+                            s.itemId === pkg.id ? { ...s, lotId } : s
+                          );
+                          handleUpdateRecipeField('packagingSelections', nextSelections);
+                        };
+
+                        return (
+                          <div
+                            key={pkg.id}
+                            className={`flex flex-wrap items-center justify-between gap-2 p-2 rounded-lg border text-[11px] transition ${
+                              isChecked
+                                ? 'bg-white border-[#eae3cf]'
+                                : 'bg-white/40 border-transparent opacity-60'
+                            }`}
+                          >
+                            <label className="inline-flex items-center gap-1.5 cursor-pointer font-bold text-[#0d3a57]">
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={handleTogglePkg}
+                                className="rounded border-[#cbd5e1] text-[#118cd1] focus:ring-[#118cd1] cursor-pointer"
+                              />
+                              <span>
+                                {pkg.name} (×{pkg.usagePerCup > 0 ? pkg.usagePerCup : 1})
+                              </span>
+                            </label>
+
+                            <div className="flex items-center gap-2">
+                              {isChecked && (
+                                <select
+                                  value={currentSel?.lotId || 'fifo'}
+                                  onChange={(e) => handleChangePkgLot(e.target.value)}
+                                  className="bg-[#fef9ec] border border-[#eae3cf] rounded-md px-2 py-0.5 text-[11px] font-bold text-[#0d3a57] focus:outline-none focus:border-[#118cd1] cursor-pointer max-w-[175px]"
+                                >
+                                  <option value="fifo">FIFO อัตโนมัติ</option>
+                                  {itemLots.map((lot, idx) => (
+                                    <option key={lot.id} value={lot.id}>
+                                      Lot #{idx + 1} · {lot.vendor} ({formatBaht(lot.unitCost, 2)})
+                                    </option>
+                                  ))}
+                                </select>
+                              )}
+                              <span className="font-extrabold text-[#0d3a57] min-w-[46px] text-right">
+                                {isChecked ? formatBaht(breakdownItem?.cost || 0) : '฿0.00'}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 <div className="pt-3 border-t-2 border-[#eae3cf] flex justify-between items-baseline">

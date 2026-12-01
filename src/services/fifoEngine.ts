@@ -311,21 +311,50 @@ export function calculateRecipeUnitCost(
   const ingredientCostPerHalfCup = ingredientCostPerFullCup * halfRatio;
 
   let packagingCostPerCup = 0;
-  const packagingBreakdown = state.packagingItems
-    .filter((p) => p.usagePerCup > 0 && (p.applyToType === 'all' || p.applyToType === 'gelato'))
-    .map((p) => {
-      const { unitCost, activeVendor } = getActivePackagingUnitCost(p.id, state, sim);
-      const cost = p.usagePerCup * unitCost;
+  const hasCustomPackaging = Array.isArray(recipe.packagingSelections);
+  const effectivePkgSelections = hasCustomPackaging
+    ? recipe.packagingSelections!
+    : state.packagingItems
+        .filter((p) => p.usagePerCup > 0 && (p.applyToType === 'all' || p.applyToType === 'gelato'))
+        .map((p) => ({ itemId: p.id, lotId: 'fifo' }));
+
+  const packagingBreakdown = effectivePkgSelections
+    .map((sel) => {
+      const p = state.packagingItems.find((item) => item.id === sel.itemId);
+      if (!p) return null;
+      const usageQty = p.usagePerCup > 0 ? p.usagePerCup : 1;
+      let unitCost = 0;
+      let activeVendor = '';
+      if (sel.lotId && sel.lotId !== 'fifo') {
+        const pickedLot = state.packagingLots.find(
+          (l) => l.id === sel.lotId && l.itemId === p.id
+        );
+        if (pickedLot) {
+          unitCost = pickedLot.unitCost;
+          activeVendor = pickedLot.vendor;
+        } else {
+          const fallback = getActivePackagingUnitCost(p.id, state, sim);
+          unitCost = fallback.unitCost;
+          activeVendor = fallback.activeVendor;
+        }
+      } else {
+        const active = getActivePackagingUnitCost(p.id, state, sim);
+        unitCost = active.unitCost;
+        activeVendor = active.activeVendor;
+      }
+      const cost = usageQty * unitCost;
       packagingCostPerCup += cost;
       return {
         itemId: p.id,
+        lotId: sel.lotId || 'fifo',
         name: p.name,
-        usagePerCup: p.usagePerCup,
+        usagePerCup: usageQty,
         unitCost,
         activeVendor,
         cost,
       };
-    });
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null);
 
   const totalFullCupCost = ingredientCostPerFullCup + packagingCostPerCup;
   const sellingPriceSingle = getRecipeSellingPrice(recipe);
