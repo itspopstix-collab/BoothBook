@@ -331,6 +331,7 @@ export const SettingsView: React.FC<Props> = ({
         promptPayNumber: state.settings.promptPayNumber || '',
         priceCategories: state.settings.priceCategories,
         categories: state.categories || [],
+        sellingOptions: state.sellingOptions || [],
         users: state.settings.users || [],
         customRoles: state.settings.customRoles || [],
         ingredients: state.ingredients || [],
@@ -412,6 +413,7 @@ export const SettingsView: React.FC<Props> = ({
         packagingItems: Array.isArray(md.packagingItems) ? md.packagingItems : [],
         packagingLots: Array.isArray(md.packagingLots) ? md.packagingLots : [],
         categories: Array.isArray(md.categories) ? md.categories : prev.categories,
+        sellingOptions: Array.isArray(md.sellingOptions) ? md.sellingOptions : prev.sellingOptions,
         recipes: md.recipes,
       }));
 

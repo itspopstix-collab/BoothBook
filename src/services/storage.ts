@@ -107,6 +107,17 @@ export function ensureEventSnapshots(rawState: AppDatabaseState): AppDatabaseSta
     ...seed,
     ...rawState,
     categories: normalizedCategories,
+    sellingOptions: Array.isArray(rawState.sellingOptions)
+      ? rawState.sellingOptions
+          .filter((o) => o && o.id && o.name?.trim())
+          .map((o, idx) => ({
+            ...o,
+            name: o.name.trim(),
+            itemsPerUnit: Math.max(1, Math.round(Number(o.itemsPerUnit) || 1)),
+            sortOrder: typeof o.sortOrder === 'number' ? o.sortOrder : idx,
+          }))
+          .sort((a, b) => a.sortOrder - b.sortOrder)
+      : [],
     settings: {
       ...seed.settings,
       ...(rawState.settings || {}),

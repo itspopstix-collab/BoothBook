@@ -67,6 +67,25 @@ export interface ProductCategory {
   createdAt?: string;
 }
 
+export type SellingOptionPricingMode =
+  | 'normal'
+  | 'half_sum'
+  | 'fixed_price'
+  | 'sum_plus_addon';
+
+export interface SellingOption {
+  id: string;
+  name: string;
+  itemsPerUnit: number; // จำนวนสินค้า/รสที่ต้องเลือกต่อ 1 หน่วย เช่น 1 หรือ 2
+  pricingMode: SellingOptionPricingMode;
+  fixedPrice?: number; // ใช้เมื่อ pricingMode === 'fixed_price'
+  addonPrice?: number; // ใช้เมื่อ pricingMode === 'sum_plus_addon'
+  allowedCategoryIds?: string[]; // หมวดหมู่สินค้าที่เข้าร่วม (ว่างทั้ง 2 = ทุกสินค้า)
+  allowedRecipeIds?: string[]; // สินค้าที่เข้าร่วมเฉพาะรายการ
+  sortOrder: number;
+  createdAt?: string;
+}
+
 export interface FlavorRecipe {
   id: string;
   name: string; // ชื่อสินค้า / เมนู
@@ -357,6 +376,7 @@ export interface UserProfile {
 export interface AppDatabaseState {
   settings: PosConnectionSettings;
   categories?: ProductCategory[];
+  sellingOptions?: SellingOption[];
   packagingItems: PackagingItem[];
   packagingLots: PackagingLot[];
   ingredients: Ingredient[];

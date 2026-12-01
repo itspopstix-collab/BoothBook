@@ -17,7 +17,9 @@ import {
   IceCream,
   Check,
   X,
+  Layers,
 } from 'lucide-react';
+import { SellingOptionsManager } from './SellingOptionsManager';
 
 interface Props {
   state: AppDatabaseState;
@@ -25,6 +27,8 @@ interface Props {
 }
 
 export const PriceGroupView: React.FC<Props> = ({ state, onUpdateState }) => {
+  const [subTab, setSubTab] = useState<'price_groups' | 'selling_options'>('price_groups');
+
   const allGroups: PriceCategoryOption[] = useMemo(
     () => getEffectivePriceCategories(state.settings.priceCategories),
     [state.settings.priceCategories]
@@ -194,6 +198,38 @@ export const PriceGroupView: React.FC<Props> = ({ state, onUpdateState }) => {
 
   return (
     <div className="space-y-6">
+      {/* Sub-tab Switcher: Price Group vs ตัวเลือกการขาย */}
+      <div className="inline-flex bg-white p-1.5 rounded-2xl border border-[#eae3cf] shadow-sm gap-1.5">
+        <button
+          type="button"
+          onClick={() => setSubTab('price_groups')}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
+            subTab === 'price_groups'
+              ? 'bg-[#118cd1] text-white shadow-xs'
+              : 'text-[#6b8799] hover:bg-[#fef9ec] hover:text-[#0d3a57]'
+          }`}
+        >
+          <Tags className="w-4 h-4" />
+          <span>Price Group ({allGroups.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('selling_options')}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
+            subTab === 'selling_options'
+              ? 'bg-[#118cd1] text-white shadow-xs'
+              : 'text-[#6b8799] hover:bg-[#fef9ec] hover:text-[#0d3a57]'
+          }`}
+        >
+          <Layers className="w-4 h-4" />
+          <span>ตัวเลือกการขาย ({(state.sellingOptions || []).length})</span>
+        </button>
+      </div>
+
+      {subTab === 'selling_options' ? (
+        <SellingOptionsManager state={state} onUpdateState={onUpdateState} />
+      ) : (
+      <>
       <div className="bg-white rounded-2xl p-5 shadow-sm border border-[#eae3cf] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-lg font-extrabold text-[#0d3a57] flex items-center gap-2">
@@ -616,6 +652,8 @@ export const PriceGroupView: React.FC<Props> = ({ state, onUpdateState }) => {
           </div>
         )}
       </div>
+      </>
+      )}
     </div>
   );
 };
