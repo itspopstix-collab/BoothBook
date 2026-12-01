@@ -166,6 +166,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
   const [manualIngLotId, setManualIngLotId] = useState<string>('latest');
   const [manualIngGrams, setManualIngGrams] = useState<string>('');
   const [addConsumableId, setAddConsumableId] = useState<string>('');
+  const [openPkgAddMenuId, setOpenPkgAddMenuId] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -2056,44 +2057,55 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                           </div>
                         )}
 
-                        {/* ปุ่มเพิ่มเจ้าที่ 2 ในบูธเดียวกัน หรือบันทึกซื้อเพิ่มหน้างานด่วน */}
-                        <div className="flex flex-wrap items-center gap-2 pt-1">
-                          {itemLots.length > 0 && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleAddPackagingLotRow(u.itemId, u.totalQuantityNeeded)
-                              }
-                              className="text-xs font-bold text-[#118cd1] bg-white hover:bg-[#90d4ec]/20 border border-[#90d4ec] px-3 py-1.5 rounded-lg inline-flex items-center gap-1 transition cursor-pointer"
-                            >
-                              <Plus className="w-3.5 h-3.5" />
-                              {allocations.length === 0
-                                ? 'เพิ่มล็อต/ร้านที่นำมาใช้ในบูธนี้'
-                                : 'เพิ่มล็อต/ร้านที่ใช้ร่วมในบูธนี้ (ใช้มากกว่า 1 เจ้า)'}
-                            </button>
-                          )}
-
+                        {/* ปุ่มรวม: เพิ่มล็อตจากคลัง หรือ ซื้อเพิ่มหน้างาน */}
+                        <div className="relative pt-1">
                           <button
                             type="button"
-                            onClick={() => {
-                              if (quickAddPkgItemId === u.itemId) {
-                                setQuickAddPkgItemId(null);
-                              } else {
-                                setQuickAddPkgItemId(u.itemId);
-                                setQuickPkgDate(selectedEvent.startDate || today);
-                                setQuickPkgVendor('');
-                                setQuickPkgBuyQty('');
-                                setQuickPkgTotalPrice('');
-                                setQuickPkgUseQty(
-                                  String(diffFromNeeded > 0 ? diffFromNeeded : '')
-                                );
-                              }
-                            }}
-                            className="text-xs font-bold text-[#0d3a57] bg-white hover:bg-slate-100 border border-[#eae3cf] px-3 py-1.5 rounded-lg inline-flex items-center gap-1 transition cursor-pointer"
+                            onClick={() =>
+                              setOpenPkgAddMenuId((prev) => (prev === u.itemId ? null : u.itemId))
+                            }
+                            className="text-xs font-bold text-[#118cd1] bg-white hover:bg-[#90d4ec]/20 border border-[#90d4ec] px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 transition cursor-pointer"
                           >
-                            <Plus className="w-3.5 h-3.5 text-emerald-600" />
-                            ซื้อเพิ่มหน้างาน (เพิ่ม Vendor ใหม่เข้าคลัง & ใช้ในบูธนี้)
+                            <Plus className="w-3.5 h-3.5" />
+                            เพิ่มล็อต / ซื้อเพิ่มหน้างาน
+                            <ChevronDown className="w-3.5 h-3.5 opacity-70" />
                           </button>
+
+                          {openPkgAddMenuId === u.itemId && (
+                            <div className="mt-1.5 bg-white rounded-xl border border-[#eae3cf] shadow-lg p-1.5 space-y-1 max-w-sm">
+                              {itemLots.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    handleAddPackagingLotRow(u.itemId, u.totalQuantityNeeded);
+                                    setOpenPkgAddMenuId(null);
+                                  }}
+                                  className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#fef9ec] text-xs font-bold text-[#0d3a57] flex items-center gap-2 cursor-pointer transition"
+                                >
+                                  <Plus className="w-3.5 h-3.5 text-[#118cd1] shrink-0" />
+                                  <span>เพิ่มล็อตจากคลัง (ใช้ร่วมในบูธนี้)</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenPkgAddMenuId(null);
+                                  setQuickAddPkgItemId(u.itemId);
+                                  setQuickPkgDate(selectedEvent.startDate || today);
+                                  setQuickPkgVendor('');
+                                  setQuickPkgBuyQty('');
+                                  setQuickPkgTotalPrice('');
+                                  setQuickPkgUseQty(
+                                    String(diffFromNeeded > 0 ? diffFromNeeded : '')
+                                  );
+                                }}
+                                className="w-full text-left px-3 py-2 rounded-lg hover:bg-[#fef9ec] text-xs font-bold text-[#0d3a57] flex items-center gap-2 cursor-pointer transition"
+                              >
+                                <Plus className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                <span>ซื้อเพิ่มหน้างาน (เพิ่ม Vendor ใหม่เข้าคลัง)</span>
+                              </button>
+                            </div>
+                          )}
                         </div>
 
                         {/* ฟอร์มด่วน: บันทึกซื้อแพ็กเกจจิ้งเพิ่มหน้างานแล้วนำมาตัดในบูธนี้ทันที */}
