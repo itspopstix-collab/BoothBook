@@ -33,6 +33,7 @@ export const DEFAULT_CUSTOM_PALETTE: CustomThemePalette = {
   button: '#118cd1',
   space: '#fef9ec',
   tab: '#ffffff',
+  text: '#0d3a57',
 };
 
 export const PALETTE_SWATCHES = {
@@ -247,6 +248,7 @@ export function buildCustomCssVars(palette: CustomThemePalette): {
   const button = normalizeHex(palette.button, DEFAULT_CUSTOM_PALETTE.button);
   const space = normalizeHex(palette.space, DEFAULT_CUSTOM_PALETTE.space);
   const tab = normalizeHex(palette.tab, DEFAULT_CUSTOM_PALETTE.tab);
+  const text = normalizeHex(palette.text, DEFAULT_CUSTOM_PALETTE.text);
 
   const darkTab = isDarkHex(tab);
   const darkSpace = isDarkHex(space);
@@ -260,8 +262,8 @@ export function buildCustomCssVars(palette: CustomThemePalette): {
     '--bb-surface': darkSpace ? mixHex(space, '#ffffff', 0.08) : mixHex(space, '#000000', 0.045),
     '--bb-card': tab,
     '--bb-line': darkTab ? mixHex(tab, '#ffffff', 0.16) : mixHex(space, '#000000', 0.1),
-    '--bb-ink': darkTab ? '#f1f5f9' : '#0d3a57',
-    '--bb-mut': darkTab ? '#94a3b8' : '#6b8799',
+    '--bb-ink': text,
+    '--bb-mut': mixHex(text, tab, 0.36),
     '--bb-btn-text': getLuminance(button) > 0.62 ? '#0d3a57' : '#ffffff',
   };
 
@@ -298,6 +300,7 @@ export function getSavedCustomPalette(): CustomThemePalette {
         button: normalizeHex(parsed.button || '', DEFAULT_CUSTOM_PALETTE.button),
         space: normalizeHex(parsed.space || '', DEFAULT_CUSTOM_PALETTE.space),
         tab: normalizeHex(parsed.tab || '', DEFAULT_CUSTOM_PALETTE.tab),
+        text: normalizeHex(parsed.text || '', DEFAULT_CUSTOM_PALETTE.text),
       };
     }
   } catch {
@@ -318,6 +321,7 @@ export function getPaletteForTheme(
     button: preset.swatches.primary,
     space: preset.swatches.bg,
     tab: preset.swatches.card,
+    text: preset.swatches.ink,
   };
 }
 

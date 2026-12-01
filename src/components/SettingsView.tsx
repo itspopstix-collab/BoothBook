@@ -4,11 +4,11 @@ import {
   AppTabKey,
   CloudStorageBackend,
   ManagedAppUser,
+  SavedColorPattern,
 } from '../types';
 import { fetchAllPosSalesFromCloud } from '../services/posSync';
 import { getStorageEngineLabel } from '../services/nativeStorage';
 import {
-  APP_THEMES,
   AppThemeId,
   DEFAULT_CUSTOM_PALETTE,
   applyAppTheme,
@@ -57,7 +57,7 @@ import {
   Download,
   Upload,
   Palette,
-  Shuffle,
+  BookmarkPlus,
 } from 'lucide-react';
 
 interface Props {
@@ -96,20 +96,10 @@ export const SettingsView: React.FC<Props> = ({
     [activeThemeId, state.settings.customPalette]
   );
 
-  const handleSelectTheme = (themeId: AppThemeId) => {
-    const nextPalette = getPaletteForTheme(themeId, state.settings.customPalette);
-    applyAppTheme(themeId, nextPalette);
-    onUpdateState((prev) => ({
-      ...prev,
-      settings: {
-        ...prev.settings,
-        themeId,
-        customPalette: nextPalette,
-      },
-    }));
-  };
+  const savedColorPatterns = state.settings.savedColorPatterns || [];
+  const [newPatternName, setNewPatternName] = useState('');
 
-  const handleUpdatePaletteSlot = (slot: 'button' | 'space' | 'tab', hex: string) => {
+  const handleUpdatePaletteSlot = (slot: 'button' | 'space' | 'tab' | 'text', hex: string) => {
     const nextPalette = {
       ...currentPalette,
       [slot]: hex,
@@ -137,10 +127,48 @@ export const SettingsView: React.FC<Props> = ({
     }));
   };
 
-  const handleRandomTheme = () => {
-    const others = APP_THEMES.filter((t) => t.id !== activeThemeId);
-    const picked = others[Math.floor(Math.random() * others.length)] || APP_THEMES[0];
-    handleSelectTheme(picked.id);
+  const handleSaveColorPattern = () => {
+    if (savedColorPatterns.length >= 3) return;
+    const trimmed = newPatternName.trim() || `Pattern ${savedColorPatterns.length + 1}`;
+    const nextPattern: SavedColorPattern = {
+      id: `pat-${Date.now()}`,
+      name: trimmed,
+      palette: { ...currentPalette },
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+    onUpdateState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        savedColorPatterns: [...(prev.settings.savedColorPatterns || []).slice(0, 2), nextPattern],
+      },
+    }));
+    setNewPatternName('');
+  };
+
+  const handleApplySavedPattern = (pattern: SavedColorPattern) => {
+    const nextPalette = { ...DEFAULT_CUSTOM_PALETTE, ...pattern.palette };
+    applyAppTheme('custom', nextPalette);
+    onUpdateState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        themeId: 'custom',
+        customPalette: nextPalette,
+      },
+    }));
+  };
+
+  const handleDeleteSavedPattern = (patternId: string) => {
+    onUpdateState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        savedColorPatterns: (prev.settings.savedColorPatterns || []).filter(
+          (p) => p.id !== patternId
+        ),
+      },
+    }));
   };
 
   // จัดการผู้ใช้งาน & สิทธิ์แท็บ (User Sub-tab)
@@ -693,37 +721,28 @@ export const SettingsView: React.FC<Props> = ({
       <div className="flex-1 w-full min-w-0 space-y-6">
       {settingsSubTab === 'theme' && (
         <div className="space-y-6">
-          {/* ส่วนที่ 1: ปรับแต่ง Palette 3 สีหลักแบบอิสระ */}
+          {/* ส่วนที่ 1: ปรับแต่ง Palette 4 สีหลักแบบอิสระ */}
           <div className="bg-white rounded-2xl p-6 shadow-sm border border-[#eae3cf] space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="text-lg font-extrabold text-[#0d3a57] flex items-center gap-2">
                   <Palette className="w-5 h-5 text-[#118cd1]" />
-                  ปรับแต่ง Palette 3 สีหลักของร้าน
+                  ปรับแต่ง Palette 4 สีหลักของร้าน
                 </h3>
                 <p className="text-xs text-[#6b8799] mt-0.5">
-                  เลือกสีแยกได้อิสระทั้ง 3 ส่วน (ปุ่ม · พื้นหลัง Space · แถบ Tab/การ์ด) เปลี่ยนทันทีทั้งแอป
+                  ลากเลือกสีหรือใส่โค้ด Hex แยกอิสระทั้ง 4 ส่วน (ปุ่ม · Space · Tab · ตัวอักษร) เปลี่ยนทันทีทั้งแอป
                 </p>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleResetDefaultTheme}
-                  className="inline-flex items-center gap-1.5 bg-[#fef9ec] hover:bg-[#f6eed5] text-[#0d3a57] border border-[#eae3cf] font-bold px-3.5 py-2.5 rounded-xl text-xs transition cursor-pointer"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" /> รีเซ็ตสีเดิม
-                </button>
-                <button
-                  type="button"
-                  onClick={handleRandomTheme}
-                  className="inline-flex items-center gap-1.5 bg-[#118cd1] hover:bg-[#0e76b2] text-white font-bold px-4 py-2.5 rounded-xl text-xs shadow-sm transition cursor-pointer"
-                >
-                  <Shuffle className="w-4 h-4" /> สุ่มธีมวันนี้
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={handleResetDefaultTheme}
+                className="shrink-0 inline-flex items-center gap-1.5 bg-[#fef9ec] hover:bg-[#f6eed5] text-[#0d3a57] border border-[#eae3cf] font-bold px-3.5 py-2.5 rounded-xl text-xs transition cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" /> รีเซ็ตสีเดิม
+              </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {(
                 [
                   {
@@ -743,6 +762,12 @@ export const SettingsView: React.FC<Props> = ({
                     badge: '3',
                     title: 'สี Tab (แถบเมนู & การ์ด)',
                     desc: 'แถบข้าง, แถบหัวเว็บ, การ์ดเนื้อหา',
+                  },
+                  {
+                    key: 'text' as const,
+                    badge: '4',
+                    title: 'สีตัวอักษร (Text)',
+                    desc: 'สีข้อความหลักและหัวข้อทั้งแอป',
                   },
                 ]
               ).map((item) => {
@@ -772,55 +797,111 @@ export const SettingsView: React.FC<Props> = ({
             </div>
           </div>
 
-          {/* ส่วนที่ 2: ชุดสีสำเร็จรูป (Preset Palettes) */}
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-[#eae3cf] space-y-4">
-            <div>
-              <h4 className="text-base font-extrabold text-[#0d3a57]">
-                ชุดสีสำเร็จรูป (Preset Palettes)
-              </h4>
-              <p className="text-xs text-[#6b8799] mt-0.5">
-                เลือกชุดสีที่จับคู่มาให้แล้วใน 1 คลิก หรือเอาไปปรับต่อด้านบนได้เลย
-              </p>
+          {/* ส่วนที่ 2: Pattern ที่บันทึกไว้ (สูงสุด 3 อัน) */}
+          <div className="bg-white rounded-2xl p-6 shadow-sm border border-[#eae3cf] space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h4 className="text-base font-extrabold text-[#0d3a57] flex items-center gap-2">
+                  <BookmarkPlus className="w-4 h-4 text-[#118cd1]" />
+                  Pattern ที่บันทึกไว้ ({savedColorPatterns.length}/3)
+                </h4>
+                <p className="text-xs text-[#6b8799] mt-0.5">
+                  ปรับสีด้านบนให้ถูกใจแล้วบันทึกเก็บไว้สลับใช้ได้สูงสุด 3 Pattern
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <input
+                  type="text"
+                  value={newPatternName}
+                  onChange={(e) => setNewPatternName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleSaveColorPattern();
+                    }
+                  }}
+                  disabled={savedColorPatterns.length >= 3}
+                  placeholder={`ชื่อ Pattern (เช่น Pattern ${Math.min(3, savedColorPatterns.length + 1)})`}
+                  className="flex-1 sm:w-52 px-3 py-2 rounded-xl border border-[#eae3cf] bg-[#fef9ec]/50 text-xs font-bold text-[#0d3a57] focus:outline-none focus:border-[#118cd1] disabled:opacity-50"
+                />
+                <button
+                  type="button"
+                  onClick={handleSaveColorPattern}
+                  disabled={savedColorPatterns.length >= 3}
+                  className="shrink-0 inline-flex items-center gap-1.5 bg-[#118cd1] hover:bg-[#0e76b2] disabled:opacity-45 disabled:cursor-not-allowed text-white font-bold px-4 py-2 rounded-xl text-xs shadow-sm transition cursor-pointer"
+                >
+                  <BookmarkPlus className="w-4 h-4" />
+                  {savedColorPatterns.length >= 3 ? 'เต็ม 3/3 แล้ว' : 'บันทึก Pattern'}
+                </button>
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-              {APP_THEMES.map((theme) => {
-                const isSelected = activeThemeId === theme.id;
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {[0, 1, 2].map((slotIndex) => {
+                const pattern = savedColorPatterns[slotIndex];
+                if (!pattern) {
+                  return (
+                    <div
+                      key={`empty-${slotIndex}`}
+                      className="rounded-2xl p-4 border-2 border-dashed border-[#eae3cf] bg-[#fef9ec]/30 flex flex-col items-center justify-center text-center min-h-[152px] gap-1.5"
+                    >
+                      <span className="text-xs font-extrabold text-[#6b8799]">
+                        ช่องว่างที่ {slotIndex + 1}
+                      </span>
+                      <span className="text-[11px] text-[#6b8799]/80">
+                        ปรับสีด้านบนแล้วกด &ldquo;บันทึก Pattern&rdquo;
+                      </span>
+                    </div>
+                  );
+                }
+
+                const pal = { ...DEFAULT_CUSTOM_PALETTE, ...pattern.palette };
+                const isActive =
+                  currentPalette.button.toLowerCase() === pal.button.toLowerCase() &&
+                  currentPalette.space.toLowerCase() === pal.space.toLowerCase() &&
+                  currentPalette.tab.toLowerCase() === pal.tab.toLowerCase() &&
+                  currentPalette.text.toLowerCase() === pal.text.toLowerCase();
+
                 return (
-                  <button
-                    key={theme.id}
-                    type="button"
-                    onClick={() => handleSelectTheme(theme.id)}
+                  <div
+                    key={pattern.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => handleApplySavedPattern(pattern)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleApplySavedPattern(pattern);
+                      }
+                    }}
                     className={`group text-left rounded-2xl p-4 border-2 transition-all cursor-pointer flex flex-col gap-3 ${
-                      isSelected
-                        ? 'border-[#118cd1] ring-2 ring-[#118cd1]/20 shadow-md scale-[1.01]'
+                      isActive
+                        ? 'border-[#118cd1] ring-2 ring-[#118cd1]/20 shadow-md'
                         : 'border-[#eae3cf] hover:border-[#90d4ec] hover:shadow-sm'
                     }`}
                   >
                     {/* Mini Live UI Preview */}
                     <div
-                      className="w-full h-24 rounded-xl p-2.5 flex gap-2 border overflow-hidden relative"
-                      style={{
-                        backgroundColor: theme.swatches.bg,
-                        borderColor: theme.isDark ? '#263550' : 'rgba(0,0,0,0.08)',
-                      }}
+                      className="w-full h-24 rounded-xl p-2.5 flex gap-2 border border-black/10 overflow-hidden relative"
+                      style={{ backgroundColor: pal.space }}
                     >
-                      {/* Mini Sidebar */}
+                      {/* Mini Sidebar (Tab) */}
                       <div
                         className="w-10 rounded-lg p-1.5 flex flex-col gap-1.5 shrink-0"
-                        style={{ backgroundColor: theme.swatches.card }}
+                        style={{ backgroundColor: pal.tab }}
                       >
                         <div
                           className="w-full h-3 rounded"
-                          style={{ backgroundColor: theme.swatches.primary }}
+                          style={{ backgroundColor: pal.button }}
                         />
                         <div
-                          className="w-3/4 h-2 rounded opacity-40"
-                          style={{ backgroundColor: theme.swatches.ink }}
+                          className="w-3/4 h-2 rounded opacity-45"
+                          style={{ backgroundColor: pal.text }}
                         />
                         <div
                           className="w-2/3 h-2 rounded opacity-25"
-                          style={{ backgroundColor: theme.swatches.ink }}
+                          style={{ backgroundColor: pal.text }}
                         />
                       </div>
 
@@ -828,73 +909,72 @@ export const SettingsView: React.FC<Props> = ({
                       <div className="flex-1 flex flex-col gap-1.5 justify-between">
                         <div
                           className="h-5 rounded-md px-2 flex items-center justify-between"
-                          style={{ backgroundColor: theme.swatches.card }}
+                          style={{ backgroundColor: pal.tab }}
                         >
                           <span
                             className="w-12 h-2 rounded-full"
-                            style={{ backgroundColor: theme.swatches.ink, opacity: 0.75 }}
+                            style={{ backgroundColor: pal.text, opacity: 0.85 }}
                           />
                           <span
-                            className="w-6 h-3 rounded-full"
-                            style={{ backgroundColor: theme.swatches.accent }}
+                            className="w-6 h-2.5 rounded-full"
+                            style={{ backgroundColor: pal.button }}
                           />
                         </div>
-                        <div className="grid grid-cols-2 gap-1.5 flex-1">
+                        <div
+                          className="rounded-md p-2 flex-1 flex flex-col justify-between"
+                          style={{ backgroundColor: pal.tab }}
+                        >
                           <div
-                            className="rounded-md p-1.5 flex flex-col justify-end"
-                            style={{ backgroundColor: theme.swatches.card }}
-                          >
-                            <div
-                              className="w-full h-2.5 rounded"
-                              style={{ backgroundColor: theme.swatches.primary }}
-                            />
-                          </div>
+                            className="w-3/4 h-2 rounded opacity-75"
+                            style={{ backgroundColor: pal.text }}
+                          />
                           <div
-                            className="rounded-md p-1.5 flex flex-col justify-end"
-                            style={{ backgroundColor: theme.swatches.card }}
-                          >
-                            <div
-                              className="w-2/3 h-2.5 rounded"
-                              style={{ backgroundColor: theme.swatches.accent }}
-                            />
-                          </div>
+                            className="w-1/2 h-3 rounded"
+                            style={{ backgroundColor: pal.button }}
+                          />
                         </div>
                       </div>
 
-                      {isSelected && (
+                      {isActive && (
                         <span
                           className="absolute top-2 right-2 w-6 h-6 rounded-full flex items-center justify-center text-white shadow-sm"
-                          style={{ backgroundColor: theme.swatches.primary }}
+                          style={{ backgroundColor: pal.button }}
                         >
                           <Check className="w-3.5 h-3.5" />
                         </span>
                       )}
                     </div>
 
-                    {/* Title & Swatch Dots */}
-                    <div className="flex items-start justify-between gap-2">
+                    {/* Pattern Name, 4 Swatch Dots & Delete */}
+                    <div className="flex items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="font-extrabold text-sm text-[#0d3a57] flex items-center gap-1.5">
-                          <span>{theme.emoji}</span>
-                          <span className="truncate">{theme.name}</span>
+                        <div className="font-extrabold text-sm text-[#0d3a57] truncate">
+                          {pattern.name}
                         </div>
-                        <p className="text-[11px] text-[#6b8799] mt-0.5 leading-snug">
-                          {theme.subtitle}
-                        </p>
-                      </div>
-                      <div className="flex items-center -space-x-1 shrink-0 pt-0.5">
-                        {[theme.swatches.primary, theme.swatches.bg, theme.swatches.card].map(
-                          (hex, idx) => (
+                        <div className="flex items-center gap-1 mt-1">
+                          {[pal.button, pal.space, pal.tab, pal.text].map((c, idx) => (
                             <span
                               key={idx}
-                              className="w-4 h-4 rounded-full border border-black/15 shadow-2xs"
-                              style={{ backgroundColor: hex }}
+                              className="w-3.5 h-3.5 rounded-full border border-black/15"
+                              style={{ backgroundColor: c }}
+                              title={c}
                             />
-                          )
-                        )}
+                          ))}
+                        </div>
                       </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeleteSavedPattern(pattern.id);
+                        }}
+                        className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 transition cursor-pointer shrink-0"
+                        title="ลบ Pattern นี้"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>

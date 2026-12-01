@@ -296,6 +296,14 @@ export interface CustomThemePalette {
   button: string;
   space: string;
   tab: string;
+  text: string;
+}
+
+export interface SavedColorPattern {
+  id: string;
+  name: string;
+  palette: CustomThemePalette;
+  createdAt: string;
 }
 
 export interface PosConnectionSettings {
@@ -313,6 +321,7 @@ export interface PosConnectionSettings {
   customRoles?: string[];
   themeId?: string;
   customPalette?: CustomThemePalette;
+  savedColorPatterns?: SavedColorPattern[];
 }
 
 export type AppTabKey = 'pos' | 'events' | 'warehouse' | 'recipes' | 'price_groups' | 'settings';
