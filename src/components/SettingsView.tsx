@@ -837,25 +837,9 @@ export const SettingsView: React.FC<Props> = ({
               </div>
             </div>
 
+            {savedColorPatterns.length > 0 && (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              {[0, 1, 2].map((slotIndex) => {
-                const pattern = savedColorPatterns[slotIndex];
-                if (!pattern) {
-                  return (
-                    <div
-                      key={`empty-${slotIndex}`}
-                      className="rounded-2xl p-4 border-2 border-dashed border-[#eae3cf] bg-[#fef9ec]/30 flex flex-col items-center justify-center text-center min-h-[152px] gap-1.5"
-                    >
-                      <span className="text-xs font-extrabold text-[#6b8799]">
-                        ช่องว่างที่ {slotIndex + 1}
-                      </span>
-                      <span className="text-[11px] text-[#6b8799]/80">
-                        ปรับสีด้านบนแล้วกด &ldquo;บันทึก Pattern&rdquo;
-                      </span>
-                    </div>
-                  );
-                }
-
+              {savedColorPatterns.map((pattern) => {
                 const pal = { ...DEFAULT_CUSTOM_PALETTE, ...pattern.palette };
                 const isActive =
                   currentPalette.button.toLowerCase() === pal.button.toLowerCase() &&
@@ -978,6 +962,7 @@ export const SettingsView: React.FC<Props> = ({
                 );
               })}
             </div>
+            )}
           </div>
         </div>
       )}
