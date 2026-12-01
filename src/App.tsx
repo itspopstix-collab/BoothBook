@@ -341,9 +341,17 @@ export const App: React.FC<{
         {/* Brand & Collapse Toggle */}
         <div className="flex items-center justify-between gap-2 px-4 py-4 border-b border-[#eae3cf]">
           <div className={`flex items-center gap-2.5 min-w-0 ${sidebarCollapsed ? 'lg:justify-center lg:w-full' : ''}`}>
-            <div className="h-9 w-9 rounded-xl bg-[#118cd1] text-white font-black text-sm flex items-center justify-center shrink-0">
-              BB
-            </div>
+            {state.settings.shopLogo ? (
+              <img
+                src={state.settings.shopLogo}
+                alt={state.settings.shopName || 'BoothBook'}
+                className="h-9 w-9 rounded-xl object-cover border border-[#eae3cf] shrink-0"
+              />
+            ) : (
+              <div className="h-9 w-9 rounded-xl bg-[#118cd1] text-white font-black text-sm flex items-center justify-center shrink-0">
+                BB
+              </div>
+            )}
             {!sidebarCollapsed && (
               <div className="min-w-0">
                 <h1 className="text-sm font-black tracking-tight text-[#0d3a57] truncate">

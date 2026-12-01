@@ -334,6 +334,9 @@ export interface PosConnectionSettings {
   googleClientId?: string;
   shopName: string;
   branchName: string;
+  shopLogo?: string;
+  shopEmail?: string;
+  shopPhone?: string;
   promptPayNumber?: string;
   priceCategories?: PriceCategoryOption[];
   users?: ManagedAppUser[];

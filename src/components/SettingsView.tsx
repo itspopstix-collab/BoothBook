@@ -58,6 +58,10 @@ import {
   Upload,
   Palette,
   BookmarkPlus,
+  Store,
+  Mail,
+  Phone,
+  Camera,
 } from 'lucide-react';
 
 interface Props {
@@ -86,7 +90,89 @@ export const SettingsView: React.FC<Props> = ({
   cloudBusy,
 }) => {
   // Sub-tab ภายในหน้าตั้งค่า
-  const [settingsSubTab, setSettingsSubTab] = useState<'general' | 'users' | 'theme'>('general');
+  const [settingsSubTab, setSettingsSubTab] = useState<'shop' | 'general' | 'users' | 'theme'>('shop');
+
+  // ข้อมูลร้านค้า (Shop Profile)
+  const [shopEmail, setShopEmail] = useState(state.settings.shopEmail || '');
+  const [shopPhone, setShopPhone] = useState(state.settings.shopPhone || '');
+  const [shopLogo, setShopLogo] = useState(state.settings.shopLogo || '');
+  const [shopProfileNotice, setShopProfileNotice] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
+  const shopLogoInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleUploadShopLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('อ่านไฟล์รูปไม่สำเร็จ'));
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('ไฟล์นี้ไม่ใช่รูปภาพที่รองรับ'));
+          img.onload = () => {
+            const MAX = 256;
+            const scale = Math.min(1, MAX / Math.max(img.width, img.height));
+            const w = Math.max(1, Math.round(img.width * scale));
+            const h = Math.max(1, Math.round(img.height * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              reject(new Error('ไม่สามารถประมวลผลรูปภาพได้'));
+              return;
+            }
+            ctx.drawImage(img, 0, 0, w, h);
+            const webp = canvas.toDataURL('image/webp', 0.82);
+            resolve(webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/jpeg', 0.82));
+          };
+          img.src = String(reader.result || '');
+        };
+        reader.readAsDataURL(file);
+      });
+      setShopLogo(dataUrl);
+      onUpdateState((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          shopLogo: dataUrl,
+        },
+      }));
+      setShopProfileNotice({ type: 'ok', msg: 'อัปโหลดรูปโปรไฟล์ร้านเรียบร้อยแล้ว' });
+    } catch (err: any) {
+      setShopProfileNotice({ type: 'err', msg: err?.message || 'อัปโหลดรูปไม่สำเร็จ' });
+    }
+  };
+
+  const handleRemoveShopLogo = () => {
+    setShopLogo('');
+    onUpdateState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        shopLogo: '',
+      },
+    }));
+    setShopProfileNotice({ type: 'ok', msg: 'ลบรูปโปรไฟล์ร้านแล้ว' });
+  };
+
+  const handleSaveShopProfile = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = shopName.trim() || 'BoothBook';
+    setShopName(cleanName);
+    onUpdateState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        shopName: cleanName,
+        shopEmail: shopEmail.trim(),
+        shopPhone: shopPhone.trim(),
+        shopLogo,
+      },
+    }));
+    setShopProfileNotice({ type: 'ok', msg: 'บันทึกข้อมูลร้านค้าเรียบร้อยแล้ว' });
+  };
 
   const activeThemeId: AppThemeId =
     (state.settings.themeId as AppThemeId) || getSavedThemeId();
@@ -328,6 +414,9 @@ export const SettingsView: React.FC<Props> = ({
       masterData: {
         shopName: state.settings.shopName,
         branchName: state.settings.branchName,
+        shopLogo: state.settings.shopLogo || '',
+        shopEmail: state.settings.shopEmail || '',
+        shopPhone: state.settings.shopPhone || '',
         promptPayNumber: state.settings.promptPayNumber || '',
         priceCategories: state.settings.priceCategories,
         categories: state.categories || [],
@@ -400,6 +489,9 @@ export const SettingsView: React.FC<Props> = ({
           ...prev.settings,
           shopName: typeof md.shopName === 'string' && md.shopName.trim() ? md.shopName : prev.settings.shopName,
           branchName: typeof md.branchName === 'string' && md.branchName.trim() ? md.branchName : prev.settings.branchName,
+          shopLogo: typeof md.shopLogo === 'string' ? md.shopLogo : prev.settings.shopLogo,
+          shopEmail: typeof md.shopEmail === 'string' ? md.shopEmail : prev.settings.shopEmail,
+          shopPhone: typeof md.shopPhone === 'string' ? md.shopPhone : prev.settings.shopPhone,
           promptPayNumber:
             typeof md.promptPayNumber === 'string' ? md.promptPayNumber : prev.settings.promptPayNumber,
           priceCategories: Array.isArray(md.priceCategories)
@@ -683,6 +775,18 @@ export const SettingsView: React.FC<Props> = ({
       <div className="w-full lg:w-60 shrink-0 bg-white rounded-2xl p-3 shadow-sm border border-[#eae3cf] flex lg:flex-col gap-1.5">
         <button
           type="button"
+          onClick={() => setSettingsSubTab('shop')}
+          className={`flex-1 lg:flex-none inline-flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-black transition cursor-pointer text-left ${
+            settingsSubTab === 'shop'
+              ? 'bg-[#118cd1] text-white shadow-sm'
+              : 'text-[#6b8799] hover:bg-[#fef9ec] hover:text-[#0d3a57]'
+          }`}
+        >
+          <Store className="w-4 h-4 shrink-0" />
+          <span>ข้อมูลร้านค้า</span>
+        </button>
+        <button
+          type="button"
           onClick={() => setSettingsSubTab('general')}
           className={`flex-1 lg:flex-none inline-flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-black transition cursor-pointer text-left ${
             settingsSubTab === 'general'
@@ -721,6 +825,150 @@ export const SettingsView: React.FC<Props> = ({
 
       {/* Main Content */}
       <div className="flex-1 w-full min-w-0 space-y-6">
+      {settingsSubTab === 'shop' && (
+        <div className="space-y-6">
+          <form
+            onSubmit={handleSaveShopProfile}
+            className="bg-white rounded-2xl p-6 shadow-sm border border-[#eae3cf] space-y-6"
+          >
+            <div>
+              <h3 className="text-lg font-extrabold text-[#0d3a57] flex items-center gap-2">
+                <Store className="w-5 h-5 text-[#118cd1]" />
+                ข้อมูลร้านค้า (Shop Profile)
+              </h3>
+              <p className="text-xs text-[#6b8799] mt-0.5">
+                จัดการรูปโปรไฟล์ร้าน ชื่อร้าน อีเมล และเบอร์โทรติดต่อ (รูปและชื่อร้านจะแสดงที่แถบเมนูด้านซ้ายทันที)
+              </p>
+            </div>
+
+            {/* อัปโหลดรูปโปรไฟล์ร้าน */}
+            <div className="flex flex-col sm:flex-row sm:items-center gap-5 p-4 rounded-2xl bg-[#fef9ec]/60 border border-[#eae3cf]">
+              <div className="relative w-24 h-24 rounded-2xl overflow-hidden shrink-0 border-2 border-white shadow-sm bg-[#118cd1] flex items-center justify-center">
+                {shopLogo ? (
+                  <img
+                    src={shopLogo}
+                    alt={shopName || 'Shop Logo'}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <span className="text-white font-black text-2xl">BB</span>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-sm font-extrabold text-[#0d3a57]">รูปโปรไฟล์ร้านค้า</div>
+                <p className="text-xs text-[#6b8799]">
+                  รองรับไฟล์ JPG, PNG, WebP (ระบบจะย่อขนาดให้อัตโนมัติเพื่อให้โหลดเร็วและประหยัดพื้นที่)
+                </p>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <input
+                    ref={shopLogoInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleUploadShopLogo}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => shopLogoInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 bg-[#118cd1] hover:bg-[#0e76b2] text-white font-bold px-4 py-2 rounded-xl text-xs shadow-sm transition cursor-pointer"
+                  >
+                    <Camera className="w-4 h-4" /> อัปโหลดรูปโปรร้าน
+                  </button>
+                  {shopLogo && (
+                    <button
+                      type="button"
+                      onClick={handleRemoveShopLogo}
+                      className="inline-flex items-center gap-1.5 bg-white hover:bg-rose-50 text-rose-500 border border-rose-200 font-bold px-3.5 py-2 rounded-xl text-xs transition cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> ลบรูป
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* ฟอร์ม ชื่อร้าน / Email / Tel */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-bold text-[#6b8799] mb-1.5">
+                  ชื่อร้านค้า *
+                </label>
+                <div className="relative">
+                  <Store className="w-4 h-4 text-[#6b8799] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    required
+                    value={shopName}
+                    onChange={(e) => setShopName(e.target.value)}
+                    placeholder="เช่น REFV Gelato, BoothBook Cafe"
+                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border-2 border-[#eae3cf] bg-white text-sm font-bold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#6b8799] mb-1.5">
+                  Email ร้านค้า
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-[#6b8799] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="email"
+                    value={shopEmail}
+                    onChange={(e) => setShopEmail(e.target.value)}
+                    placeholder="shop@example.com"
+                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border-2 border-[#eae3cf] bg-white text-sm font-semibold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#6b8799] mb-1.5">
+                  เบอร์โทรติดต่อ (Tel)
+                </label>
+                <div className="relative">
+                  <Phone className="w-4 h-4 text-[#6b8799] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="tel"
+                    value={shopPhone}
+                    onChange={(e) => setShopPhone(e.target.value)}
+                    placeholder="08x-xxx-xxxx"
+                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border-2 border-[#eae3cf] bg-white text-sm font-semibold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {shopProfileNotice && (
+              <div
+                className={`p-3 rounded-xl text-xs font-bold flex items-center gap-2 ${
+                  shopProfileNotice.type === 'ok'
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : 'bg-rose-50 text-rose-700 border border-rose-200'
+                }`}
+              >
+                {shopProfileNotice.type === 'ok' ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                )}
+                <span>{shopProfileNotice.msg}</span>
+              </div>
+            )}
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                className="inline-flex items-center gap-2 bg-[#118cd1] hover:bg-[#0e76b2] text-white font-extrabold px-5 py-2.5 rounded-xl text-xs shadow-sm transition cursor-pointer"
+              >
+                <Check className="w-4 h-4" /> บันทึกข้อมูลร้านค้า
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {settingsSubTab === 'theme' && (
         <div className="space-y-6">
           {/* ส่วนที่ 1: ปรับแต่ง Palette 4 สีหลักแบบอิสระ */}
