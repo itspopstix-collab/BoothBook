@@ -153,12 +153,17 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
     return false;
   };
 
+  const unlockedEvents = useMemo(
+    () => (state.events || []).filter((e) => !e.isLocked),
+    [state.events]
+  );
+
   const activeEvent = useMemo(() => {
     return (
-      state.events.find((e) => e.status === 'active') ||
-      state.events[0] || { id: 'ev-default', name: 'ยังไม่ได้สร้างอีเวนต์', posSales: [] }
+      unlockedEvents.find((e) => e.status === 'active') ||
+      unlockedEvents[0] || { id: '', name: 'ไม่มีบูธที่เปิดขายอยู่', posSales: [] }
     );
-  }, [state.events]);
+  }, [unlockedEvents]);
 
   const categoriesTable = useMemo(
     () => [...(state.categories || [])].sort((a, b) => a.sortOrder - b.sortOrder),
@@ -387,6 +392,10 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
 
   const handleConfirmOrder = async () => {
     if (cart.length === 0 || isSubmitting) return;
+    if (!activeEvent.id) {
+      alert('ยังไม่มีบูธที่เปิดขายอยู่ (หรือบูธทั้งหมดถูกล็อคแล้ว) กรุณาสร้างหรือปลดล็อคบูธในแท็บ "ออกบูธ & P&L" ก่อนครับ');
+      return;
+    }
 
     setIsSubmitting(true);
     try {
@@ -458,13 +467,13 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
                 <MapPin className="w-3.5 h-3.5 text-[#118cd1]" />
                 ออกบูธที่:
               </span>
-              {state.events.length > 0 ? (
+              {unlockedEvents.length > 0 ? (
                 <select
                   value={activeEvent.id}
                   onChange={(e) => onSelectActiveEvent?.(e.target.value)}
                   className="bg-[#fef9ec] border border-[#eae3cf] hover:border-[#118cd1] rounded-lg px-2.5 py-1 text-xs font-extrabold text-[#118cd1] focus:outline-none focus:border-[#118cd1] cursor-pointer"
                 >
-                  {state.events.map((ev) => (
+                  {unlockedEvents.map((ev) => (
                     <option key={ev.id} value={ev.id}>
                       {ev.name}
                       {ev.location ? ` (${ev.location})` : ''}
@@ -472,7 +481,9 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
                   ))}
                 </select>
               ) : (
-                <span className="font-bold text-[#118cd1]">ยังไม่ได้สร้างอีเวนต์</span>
+                <span className="font-bold text-amber-600">
+                  ไม่มีบูธที่เปิดขาย (ทุกบูธถูกล็อคหรือยังไม่ได้สร้าง)
+                </span>
               )}
             </div>
           </div>

@@ -214,13 +214,15 @@ export const App: React.FC<{
   const handleRecordPosSale = (newSale: PosSaleRow, targetEventId?: string) => {
     handleUpdateState((prev) => {
       const byIdIdx = targetEventId
-        ? prev.events.findIndex((e) => e.id === targetEventId)
+        ? prev.events.findIndex((e) => e.id === targetEventId && !e.isLocked)
         : -1;
-      const activeEventIdx = prev.events.findIndex((e) => e.status === 'active');
-      const targetIdx = byIdIdx >= 0 ? byIdIdx : activeEventIdx >= 0 ? activeEventIdx : 0;
+      const activeEventIdx = prev.events.findIndex((e) => e.status === 'active' && !e.isLocked);
+      const firstUnlockedIdx = prev.events.findIndex((e) => !e.isLocked);
+      const targetIdx =
+        byIdIdx >= 0 ? byIdIdx : activeEventIdx >= 0 ? activeEventIdx : firstUnlockedIdx;
 
       const events = [...(prev.events || [])];
-      if (events[targetIdx]) {
+      if (targetIdx >= 0 && events[targetIdx]) {
         events[targetIdx] = {
           ...events[targetIdx],
           posSales: [...(events[targetIdx].posSales || []), newSale],
@@ -231,18 +233,22 @@ export const App: React.FC<{
   };
 
   const handleSelectActiveEvent = (eventId: string) => {
-    handleUpdateState((prev) => ({
-      ...prev,
-      events: (prev.events || []).map((ev) => ({
-        ...ev,
-        status:
-          ev.id === eventId
-            ? 'active'
-            : ev.status === 'active'
-              ? 'planned'
-              : ev.status,
-      })),
-    }));
+    handleUpdateState((prev) => {
+      const target = (prev.events || []).find((ev) => ev.id === eventId && !ev.isLocked);
+      if (!target) return prev;
+      return {
+        ...prev,
+        events: (prev.events || []).map((ev) => ({
+          ...ev,
+          status:
+            ev.id === eventId
+              ? 'active'
+              : ev.status === 'active'
+                ? 'planned'
+                : ev.status,
+        })),
+      };
+    });
   };
 
   const handleManualCloudPush = async () => {
