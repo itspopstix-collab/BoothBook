@@ -1547,12 +1547,18 @@ export const RecipeCostView: React.FC<Props> = ({
                     </label>
                     <label className="flex items-center gap-1 bg-[#fef9ec] px-2.5 py-1 rounded-lg border border-[#eae3cf]">
                       <span className="text-[#6b8799] font-bold">หน่วยขาย:</span>
-                      <input
-                        type="text"
+                      <select
                         value={selectedRecipe.unitLabel || 'ชิ้น'}
                         onChange={(e) => handleUpdateRecipeField('unitLabel', e.target.value)}
-                        className="w-16 bg-white border border-[#eae3cf] rounded px-1.5 py-0.5 font-bold text-[#0d3a57]"
-                      />
+                        className="bg-white border border-[#eae3cf] rounded px-1.5 py-0.5 font-bold text-[#0d3a57] cursor-pointer"
+                      >
+                        {!['กรัม', 'ถ้วย', 'ชิ้น'].includes(selectedRecipe.unitLabel || 'ชิ้น') && (
+                          <option value={selectedRecipe.unitLabel}>{selectedRecipe.unitLabel}</option>
+                        )}
+                        <option value="กรัม">กรัม</option>
+                        <option value="ถ้วย">ถ้วย</option>
+                        <option value="ชิ้น">ชิ้น</option>
+                      </select>
                     </label>
                   </div>
                 </div>
@@ -2325,13 +2331,15 @@ export const RecipeCostView: React.FC<Props> = ({
                   <label className="block text-xs font-bold text-[#6b8799] mb-1">
                     หน่วยขาย
                   </label>
-                  <input
-                    type="text"
-                    placeholder="เช่น ชิ้น, แก้ว, กล่อง"
+                  <select
                     value={newFlavorUnit}
                     onChange={(e) => setNewFlavorUnit(e.target.value)}
-                    className="w-full border-2 border-[#eae3cf] rounded-xl px-3 py-2 text-sm font-semibold"
-                  />
+                    className="w-full border-2 border-[#eae3cf] rounded-xl px-3 py-2 text-sm font-semibold bg-white cursor-pointer"
+                  >
+                    <option value="กรัม">กรัม</option>
+                    <option value="ถ้วย">ถ้วย</option>
+                    <option value="ชิ้น">ชิ้น</option>
+                  </select>
                 </div>
               </div>
               <div>
