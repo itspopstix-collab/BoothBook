@@ -715,28 +715,6 @@ function computeSingleEventFifo(
           });
         }
       });
-    } else if (queue.length > 0 && totalQuantityNeeded > 0) {
-      // ค่าเริ่มต้นกรณีผู้ใช้ยังไม่ได้กดเลือกล็อต: เลือกล็อตแรกที่มีของเหลืออยู่เพียง 1 เจ้า (ไม่หั่นข้ามเจ้าอัตโนมัติ)
-      const defaultLot = queue.find((l) => l.remainingQty > 0.001) || queue[queue.length - 1];
-      if (defaultLot) {
-        const sliceCost = totalQuantityNeeded * defaultLot.unitCost;
-        defaultLot.usedQty += totalQuantityNeeded;
-        defaultLot.remainingQty = Math.max(0, defaultLot.initialQty - defaultLot.usedQty);
-        defaultLot.usageByEvent.push({
-          eventId: ev.id,
-          eventName: ev.name,
-          qtyUsed: totalQuantityNeeded,
-          cost: sliceCost,
-        });
-        slices.push({
-          lotId: defaultLot.lotId,
-          purchaseDate: defaultLot.purchaseDate,
-          vendor: defaultLot.vendor,
-          quantityUsed: totalQuantityNeeded,
-          unitCost: defaultLot.unitCost,
-          totalCost: sliceCost,
-        });
-      }
     }
 
     const allocatedTotalQty = slices.reduce((s, sl) => s + sl.quantityUsed, 0);

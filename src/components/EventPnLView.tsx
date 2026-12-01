@@ -706,31 +706,18 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
   };
 
 
-  // ดึงรายการล็อตแพ็กเกจจิ้งที่เลือกใช้ในบูธนี้ (ถ้ายังไม่เคยเลือก ให้ใช้ล็อตแรกที่มีเป็นค่าเริ่มต้น 1 แถว)
+  // ดึงรายการล็อตแพ็กเกจจิ้งที่เลือกใช้ในบูธนี้ (ค่าเริ่มต้นว่างเปล่าจนกว่าผู้ใช้จะกดเพิ่ม)
   const getEffectivePackagingAllocations = (
     itemId: string,
     totalQtyNeeded: number
   ): EventPackagingLotAllocation[] => {
     if (!selectedEvent) return [];
     const existing = selectedEvent.packagingLotAllocations?.[itemId];
-    if (existing && existing.length > 0) {
-      if (existing.length === 1 && existing[0].autoFillTotal !== false) {
-        return [{ ...existing[0], quantity: totalQtyNeeded }];
-      }
-      return existing;
+    if (!existing || existing.length === 0) return [];
+    if (existing.length === 1 && existing[0].autoFillTotal !== false) {
+      return [{ ...existing[0], quantity: totalQtyNeeded }];
     }
-    const itemLots = state.packagingLots
-      .filter((l) => l.itemId === itemId)
-      .sort((a, b) => a.purchaseDate.localeCompare(b.purchaseDate) || a.id.localeCompare(b.id));
-    if (itemLots.length === 0) return [];
-    return [
-      {
-        id: `alloc-default-${itemId}`,
-        lotId: itemLots[0].id,
-        quantity: totalQtyNeeded,
-        autoFillTotal: true,
-      },
-    ];
+    return existing;
   };
 
   const updateEventPackagingAllocations = (
@@ -815,7 +802,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
         id: 'alloc-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
         lotId: nextCandidateLot.id,
         quantity: remainingToAllocate,
-        autoFillTotal: false,
+        autoFillTotal: current.length === 0,
       },
     ];
     updateEventPackagingAllocations(itemId, next);
@@ -1855,21 +1842,19 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                                     <span className="text-[11px] font-extrabold px-2 py-0.5 rounded bg-[#90d4ec]/30 text-[#0d3a57]">
                                       เจ้าที่ {idx + 1} ที่นำมาใช้ในบูธนี้
                                     </span>
-                                    {allocations.length > 1 && (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          handleRemovePackagingLotRow(
-                                            u.itemId,
-                                            idx,
-                                            u.totalQuantityNeeded
-                                          )
-                                        }
-                                        className="text-[11px] text-rose-600 hover:bg-rose-50 px-2 py-0.5 rounded font-bold inline-flex items-center gap-1 cursor-pointer"
-                                      >
-                                        <Trash2 className="w-3 h-3" /> ลบเจ้าที่ {idx + 1}
-                                      </button>
-                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleRemovePackagingLotRow(
+                                          u.itemId,
+                                          idx,
+                                          u.totalQuantityNeeded
+                                        )
+                                      }
+                                      className="text-[11px] text-rose-600 hover:bg-rose-50 px-2 py-0.5 rounded font-bold inline-flex items-center gap-1 cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3 h-3" /> ลบเจ้าที่ {idx + 1}
+                                    </button>
                                   </div>
 
                                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
@@ -1931,8 +1916,14 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                               );
                             })}
 
+                            {allocations.length === 0 && (
+                              <div className="text-xs text-[#6b8799] bg-white/70 px-3 py-2.5 rounded-lg border border-dashed border-[#eae3cf] text-center">
+                                ยังไม่ได้เลือกล็อตที่นำมาใช้ในบูธนี้ กดปุ่มด้านล่างเพื่อเพิ่มล็อต/ร้าน
+                              </div>
+                            )}
+
                             {/* แจ้งเตือนกรณีแบ่งจำนวนหลายเจ้าแล้วยอดรวมยังไม่ตรงกับจำนวนที่ใช้ในบูธ */}
-                            {Math.abs(diffFromNeeded) > 0.001 && (
+                            {allocations.length > 0 && Math.abs(diffFromNeeded) > 0.001 && (
                               <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-amber-50 text-amber-900 px-3 py-2 rounded-lg border border-amber-200">
                                 <span>
                                   {diffFromNeeded > 0
@@ -1971,7 +1962,9 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                               className="text-xs font-bold text-[#118cd1] bg-white hover:bg-[#90d4ec]/20 border border-[#90d4ec] px-3 py-1.5 rounded-lg inline-flex items-center gap-1 transition cursor-pointer"
                             >
                               <Plus className="w-3.5 h-3.5" />
-                              เพิ่มล็อต/ร้านที่ใช้ร่วมในบูธนี้ (ใช้มากกว่า 1 เจ้า)
+                              {allocations.length === 0
+                                ? 'เพิ่มล็อต/ร้านที่นำมาใช้ในบูธนี้'
+                                : 'เพิ่มล็อต/ร้านที่ใช้ร่วมในบูธนี้ (ใช้มากกว่า 1 เจ้า)'}
                             </button>
                           )}
 
