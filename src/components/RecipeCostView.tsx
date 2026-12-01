@@ -1303,10 +1303,10 @@ export const RecipeCostView: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={handleCreateNewProductionRun}
-                  className="text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg inline-flex items-center gap-1 cursor-pointer transition"
+                  className="text-xs font-extrabold bg-[#118cd1] hover:bg-[#0e78b5] text-white px-3 py-1.5 rounded-lg inline-flex items-center gap-1 cursor-pointer transition"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  เพิ่มครั้งที่ทำใหม่ (ปั่นเพิ่ม / เติม Stock)
+                  เพิ่มสูตร
                 </button>
               </div>
 
@@ -1380,65 +1380,6 @@ export const RecipeCostView: React.FC<Props> = ({
               )}
             </div>
 
-            {/* ตารางส่วนผสมของสินค้านี้ (เฉพาะวัตถุดิบและปริมาณ) */}
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-sm">
-                <thead>
-                  <tr className="border-b-2 border-[#eae3cf] text-xs text-[#6b8799] uppercase">
-                    <th className="py-2.5 px-2.5">วัตถุดิบที่ใช้</th>
-                    <th className="py-2.5 px-2.5 text-right">ปริมาณ (กรัม)</th>
-                    <th className="py-2.5 px-2 text-center w-14">ลบ</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#eae3cf]">
-                  {selectedCost.lineBreakdowns.map((line) => (
-                    <tr key={line.ingredientId} className="hover:bg-[#fef9ec]/60">
-                      <td className="py-2.5 px-2.5 font-extrabold text-[#0d3a57]">
-                        {line.ingredientName}
-                      </td>
-                      <td className="py-2.5 px-2.5 text-right">
-                        <div className="inline-flex items-center gap-1">
-                          <input
-                            type="number"
-                            step="any"
-                            min="0"
-                            value={line.gramsPerBatch}
-                            onChange={(e) =>
-                              handleUpdateIngredientGrams(
-                                line.ingredientId,
-                                parseFloat(e.target.value) || 0
-                              )
-                            }
-                            className="w-24 bg-[#fef9ec] border border-[#eae3cf] focus:border-[#118cd1] rounded-lg px-2 py-1 text-right font-extrabold text-[#0d3a57]"
-                          />
-                          <span className="text-xs text-[#6b8799]">g</span>
-                        </div>
-                      </td>
-                      <td className="py-2.5 px-2 text-center">
-                        <button
-                          onClick={() => handleRemoveIngredientFromRecipe(line.ingredientId)}
-                          className="text-rose-500 hover:bg-rose-50 p-1 rounded cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr className="bg-[#fef9ec] font-extrabold text-[#0d3a57] border-t-2 border-[#eae3cf]">
-                    <td className="py-3 px-2.5">
-                      ปริมาณวัตถุดิบรวมทั้งหมด ({selectedRecipe.name})
-                    </td>
-                    <td className="py-3 px-2.5 text-right text-[#118cd1]">
-                      {selectedCost.rawTotalBatchGrams.toLocaleString()} g
-                    </td>
-                    <td />
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-
             {/* ฟอร์มดึงวัตถุดิบเข้าสูตร */}
             <div className="bg-[#fef9ec] p-4 rounded-xl border border-[#eae3cf] space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1510,6 +1451,66 @@ export const RecipeCostView: React.FC<Props> = ({
                   </button>
                 </div>
               </form>
+            </div>
+
+            {/* รายการวัตถุดิบที่ใช้ในสูตร (แบบการ์ด) */}
+            <div className="space-y-3">
+              {selectedCost.lineBreakdowns.length === 0 ? (
+                <div className="text-center py-8 bg-[#fef9ec]/50 rounded-xl border border-dashed border-[#eae3cf] text-sm text-[#6b8799]">
+                  ยังไม่มีวัตถุดิบในสูตรนี้ เลือกวัตถุดิบด้านบนเพื่อเพิ่มเข้าสูตร
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {selectedCost.lineBreakdowns.map((line) => (
+                    <div
+                      key={line.ingredientId}
+                      className="bg-[#fef9ec]/60 hover:bg-[#fef9ec] border border-[#eae3cf] rounded-xl p-3.5 flex flex-col justify-between gap-3 transition"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="font-extrabold text-sm text-[#0d3a57] leading-snug break-words">
+                          {line.ingredientName}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveIngredientFromRecipe(line.ingredientId)}
+                          className="text-rose-500 hover:bg-rose-50 p-1 rounded cursor-pointer shrink-0"
+                          title="ลบวัตถุดิบนี้"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#eae3cf]/70">
+                        <span className="text-xs font-bold text-[#6b8799]">ปริมาณ</span>
+                        <div className="inline-flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            step="any"
+                            min="0"
+                            value={line.gramsPerBatch}
+                            onChange={(e) =>
+                              handleUpdateIngredientGrams(
+                                line.ingredientId,
+                                parseFloat(e.target.value) || 0
+                              )
+                            }
+                            className="w-24 bg-white border border-[#eae3cf] focus:border-[#118cd1] rounded-lg px-2.5 py-1 text-right text-sm font-extrabold text-[#0d3a57]"
+                          />
+                          <span className="text-xs font-bold text-[#6b8799]">g</span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* แถบสรุปปริมาณวัตถุดิบรวม */}
+              <div className="bg-[#fef9ec] rounded-xl border border-[#eae3cf] px-4 py-3 flex items-center justify-between gap-2 text-sm font-extrabold text-[#0d3a57]">
+                <span>ปริมาณวัตถุดิบรวมทั้งหมด ({selectedRecipe.name})</span>
+                <span className="text-[#118cd1]">
+                  {selectedCost.rawTotalBatchGrams.toLocaleString()} g
+                </span>
+              </div>
             </div>
           </div>
         </div>
