@@ -13,7 +13,3 @@ self.addEventListener('activate', (event) => {
       .then(() => self.clients.claim())
   );
 });
-
-self.addEventListener('fetch', () => {
-  // ปล่อยผ่านไปยัง network ตรงๆ ไม่เก็บลง Cache API
-});

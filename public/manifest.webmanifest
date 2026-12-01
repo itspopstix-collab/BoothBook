@@ -1,27 +1,29 @@
 {
+  "id": "/",
   "name": "BoothBook — POS & Event P&L",
   "short_name": "BoothBook",
-  "description": "ระบบแคชเชียร์หน้าร้าน POS ต้นทุน สต็อก FIFO และสรุปกำไรออกบูธ (ใช้งานออฟไลน์ได้)",
-  "start_url": "./",
-  "scope": "./",
+  "description": "ระบบแคชเชียร์หน้าร้าน POS ต้นทุน สต็อก FIFO และสรุปกำไรออกบูธ",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "background_color": "#fef9ec",
   "theme_color": "#118cd1",
   "icons": [
     {
-      "src": "./icon-192.png",
+      "src": "/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./icon-512.png",
+      "src": "/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "./icon.svg",
+      "src": "/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
