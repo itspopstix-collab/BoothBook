@@ -211,10 +211,13 @@ export const App: React.FC<{
   };
 
   // รับบิลใหม่จากหน้า POS Cashier
-  const handleRecordPosSale = (newSale: PosSaleRow) => {
+  const handleRecordPosSale = (newSale: PosSaleRow, targetEventId?: string) => {
     handleUpdateState((prev) => {
+      const byIdIdx = targetEventId
+        ? prev.events.findIndex((e) => e.id === targetEventId)
+        : -1;
       const activeEventIdx = prev.events.findIndex((e) => e.status === 'active');
-      const targetIdx = activeEventIdx >= 0 ? activeEventIdx : 0;
+      const targetIdx = byIdIdx >= 0 ? byIdIdx : activeEventIdx >= 0 ? activeEventIdx : 0;
 
       const events = [...(prev.events || [])];
       if (events[targetIdx]) {
@@ -225,6 +228,21 @@ export const App: React.FC<{
       }
       return { ...prev, events };
     });
+  };
+
+  const handleSelectActiveEvent = (eventId: string) => {
+    handleUpdateState((prev) => ({
+      ...prev,
+      events: (prev.events || []).map((ev) => ({
+        ...ev,
+        status:
+          ev.id === eventId
+            ? 'active'
+            : ev.status === 'active'
+              ? 'planned'
+              : ev.status,
+      })),
+    }));
   };
 
   const handleManualCloudPush = async () => {
@@ -544,6 +562,7 @@ export const App: React.FC<{
           <PosCashierView
             state={state}
             onRecordSale={handleRecordPosSale}
+            onSelectActiveEvent={handleSelectActiveEvent}
             promptPayNumber={state.settings.promptPayNumber || ''}
             onPendingChange={(cnt) => setPendingSyncCount(cnt)}
           />

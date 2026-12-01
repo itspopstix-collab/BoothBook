@@ -18,11 +18,13 @@ import {
   Package,
   Layers,
   X,
+  MapPin,
 } from 'lucide-react';
 
 interface PosCashierViewProps {
   state: AppDatabaseState;
-  onRecordSale: (sale: PosSaleRow) => void;
+  onRecordSale: (sale: PosSaleRow, targetEventId?: string) => void;
+  onSelectActiveEvent?: (eventId: string) => void;
   promptPayNumber?: string;
   onPendingChange?: (pendingCount: number) => void;
 }
@@ -45,6 +47,7 @@ interface CartItem {
 export const PosCashierView: React.FC<PosCashierViewProps> = ({
   state,
   onRecordSale,
+  onSelectActiveEvent,
   promptPayNumber = '',
   onPendingChange,
 }) => {
@@ -379,7 +382,7 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
             discountAmount: 0,
           };
 
-          onRecordSale(saleRow);
+          onRecordSale(saleRow, activeEvent.id);
           const res = await queuePosSaleAndSync(saleRow, activeEvent.id, state.settings);
           if (!res.syncedNow) allSynced = false;
           latestPending = res.pendingCount;
@@ -414,9 +417,28 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
           </div>
           <div>
             <h1 className="text-lg font-black text-[#0d3a57]">แคชเชียร์ขายหน้าร้าน (POS)</h1>
-            <p className="text-xs text-[#6b8799]">
-              อีเวนต์ปัจจุบัน: <span className="font-bold text-[#118cd1]">{activeEvent.name}</span> · ซิงค์ยอดขายเข้า Supabase อัตโนมัติ
-            </p>
+            <div className="flex flex-wrap items-center gap-2 mt-0.5 text-xs text-[#6b8799]">
+              <span className="inline-flex items-center gap-1 font-bold text-[#0d3a57]">
+                <MapPin className="w-3.5 h-3.5 text-[#118cd1]" />
+                ออกบูธที่:
+              </span>
+              {state.events.length > 0 ? (
+                <select
+                  value={activeEvent.id}
+                  onChange={(e) => onSelectActiveEvent?.(e.target.value)}
+                  className="bg-[#fef9ec] border border-[#eae3cf] hover:border-[#118cd1] rounded-lg px-2.5 py-1 text-xs font-extrabold text-[#118cd1] focus:outline-none focus:border-[#118cd1] cursor-pointer"
+                >
+                  {state.events.map((ev) => (
+                    <option key={ev.id} value={ev.id}>
+                      {ev.name}
+                      {ev.location ? ` (${ev.location})` : ''}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="font-bold text-[#118cd1]">ยังไม่ได้สร้างอีเวนต์</span>
+              )}
+            </div>
           </div>
         </div>
         {successToast && (
