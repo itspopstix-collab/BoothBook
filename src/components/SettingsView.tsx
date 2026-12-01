@@ -184,6 +184,9 @@ export const SettingsView: React.FC<Props> = ({
 
   const savedColorPatterns = state.settings.savedColorPatterns || [];
   const [newPatternName, setNewPatternName] = useState('');
+  const [activeColorPickerSlot, setActiveColorPickerSlot] = useState<
+    'button' | 'space' | 'tab' | 'text' | null
+  >(null);
 
   const handleUpdatePaletteSlot = (slot: 'button' | 'space' | 'tab' | 'text', hex: string) => {
     const nextPalette = {
@@ -992,7 +995,7 @@ export const SettingsView: React.FC<Props> = ({
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {(
                 [
                   {
@@ -1022,29 +1025,94 @@ export const SettingsView: React.FC<Props> = ({
                 ]
               ).map((item) => {
                 const hex = currentPalette[item.key];
+                const isOpen = activeColorPickerSlot === item.key;
                 return (
-                  <div
+                  <button
                     key={item.key}
-                    className="rounded-2xl p-4 border border-[#eae3cf] bg-[#fef9ec]/50 space-y-3"
+                    type="button"
+                    onClick={() => setActiveColorPickerSlot(isOpen ? null : item.key)}
+                    className={`text-left rounded-2xl p-4 border-2 transition cursor-pointer flex items-center justify-between gap-3 ${
+                      isOpen
+                        ? 'border-[#118cd1] bg-[#118cd1]/5 shadow-sm'
+                        : 'border-[#eae3cf] bg-[#fef9ec]/50 hover:border-[#90d4ec]'
+                    }`}
                   >
-                    <div>
+                    <div className="min-w-0">
                       <div className="font-extrabold text-sm text-[#0d3a57] flex items-center gap-1.5">
-                        <span className="w-5 h-5 rounded-full bg-[#118cd1] text-white text-[11px] font-black inline-flex items-center justify-center">
+                        <span className="w-5 h-5 rounded-full bg-[#118cd1] text-white text-[11px] font-black inline-flex items-center justify-center shrink-0">
                           {item.badge}
                         </span>
-                        <span>{item.title}</span>
+                        <span className="truncate">{item.title}</span>
                       </div>
-                      <p className="text-[11px] text-[#6b8799] mt-0.5">{item.desc}</p>
+                      <p className="text-[11px] text-[#6b8799] mt-0.5 truncate">{item.desc}</p>
+                      <div className="text-[11px] font-mono font-bold text-[#0d3a57] uppercase mt-1.5">
+                        {hex}
+                      </div>
                     </div>
 
-                    <ColorSpectrumPicker
-                      value={hex}
-                      onChange={(nextHex) => handleUpdatePaletteSlot(item.key, nextHex)}
+                    <div
+                      className="w-12 h-12 rounded-xl border-2 border-white shadow-sm ring-1 ring-black/15 shrink-0"
+                      style={{ backgroundColor: hex }}
                     />
-                  </div>
+                  </button>
                 );
               })}
             </div>
+
+            {/* Popup Palette Picker เด้งขึ้นมาเมื่อแตะเลือกสี */}
+            {activeColorPickerSlot && (() => {
+              const slotMeta = {
+                button: { badge: '1', title: 'สีปุ่ม (Button)', desc: 'ปุ่มกด, เมนูที่เลือก, ไอคอนหลัก' },
+                space: { badge: '2', title: 'สี Space (พื้นหลัง)', desc: 'พื้นหลังหน้าจอทั้งหมด' },
+                tab: { badge: '3', title: 'สี Tab (แถบเมนู & การ์ด)', desc: 'แถบข้าง, แถบหัวเว็บ, การ์ดเนื้อหา' },
+                text: { badge: '4', title: 'สีตัวอักษร (Text)', desc: 'สีข้อความหลักและหัวข้อทั้งแอป' },
+              }[activeColorPickerSlot];
+              return (
+                <div
+                  className="fixed inset-0 bg-[#0d3a57]/35 backdrop-blur-[1px] z-50 flex items-center justify-center p-4"
+                  onClick={() => setActiveColorPickerSlot(null)}
+                >
+                  <div
+                    className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl border border-[#eae3cf] space-y-4"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="font-extrabold text-base text-[#0d3a57] flex items-center gap-2">
+                          <span className="w-5 h-5 rounded-full bg-[#118cd1] text-white text-[11px] font-black inline-flex items-center justify-center">
+                            {slotMeta.badge}
+                          </span>
+                          <span>{slotMeta.title}</span>
+                        </div>
+                        <p className="text-xs text-[#6b8799] mt-0.5">{slotMeta.desc}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveColorPickerSlot(null)}
+                        className="p-1.5 rounded-lg text-[#6b8799] hover:bg-[#fef9ec] cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <ColorSpectrumPicker
+                      value={currentPalette[activeColorPickerSlot]}
+                      onChange={(nextHex) => handleUpdatePaletteSlot(activeColorPickerSlot, nextHex)}
+                    />
+
+                    <div className="flex justify-end pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setActiveColorPickerSlot(null)}
+                        className="px-4 py-2 rounded-xl bg-[#118cd1] hover:bg-[#0e76b2] text-white text-xs font-extrabold cursor-pointer"
+                      >
+                        เสร็จสิ้น
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           {/* ส่วนที่ 2: Pattern ที่บันทึกไว้ (สูงสุด 3 อัน) */}
