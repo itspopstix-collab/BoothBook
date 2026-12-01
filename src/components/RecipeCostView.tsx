@@ -1148,316 +1148,9 @@ export const RecipeCostView: React.FC<Props> = ({
         )}
       </div>
 
-      {/* SECTION 1 (บน): โครงสร้างต้นทุนต่อชิ้น */}
+      {/* สูตรการผลิต (เฉพาะวัตถุดิบและปริมาณที่ใช้) */}
       {selectedRecipe && selectedCost && (
         <div className="space-y-6">
-          <div className="bg-white rounded-2xl p-5 shadow-sm border border-[#eae3cf] space-y-4">
-            <h3 className="font-extrabold text-[#0d3a57] flex items-center gap-2">
-              <Calculator className="w-5 h-5 text-[#118cd1]" />
-              คำนวนสูตร/ต้นทุน/กำไร ({selectedRecipe.name})
-            </h3>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="bg-[#fef9ec] rounded-xl p-4 border border-[#eae3cf] space-y-2.5 text-sm">
-                {(() => {
-                  const effectivePrice = selectedCost.sellingPriceSingle;
-                  const allPriceCategories = getEffectivePriceCategories(
-                    state.settings.priceCategories
-                  );
-
-                  const explicitCatId = selectedRecipe.priceCategoryId;
-                  const matchedById = explicitCatId
-                    ? allPriceCategories.find((c) => c.id === explicitCatId)
-                    : undefined;
-                  const matchedByPrice = allPriceCategories.find(
-                    (c) => c.singlePrice === effectivePrice
-                  );
-                  const isCustomPriceMode =
-                    customPriceModeByRecipe[selectedRecipe.id] ??
-                    (explicitCatId === 'custom' || (!matchedById && !matchedByPrice));
-                  const selectValue = isCustomPriceMode
-                    ? 'custom'
-                    : (matchedById?.id || matchedByPrice?.id || 'custom');
-                  const selectedCatObj = allPriceCategories.find(
-                    (c) => c.id === selectValue
-                  );
-
-                  const handleSaveNewPriceCategory = (e: React.FormEvent) => {
-                    e.preventDefault();
-                    const trimmed = newPriceCatName.trim();
-                    const priceVal = Math.max(0, parseFloat(newPriceCatSingle) || 0);
-                    if (!trimmed) return;
-                    const newCatId = 'pcat-' + Date.now();
-                    onUpdateState((prev) => ({
-                      ...prev,
-                      settings: {
-                        ...prev.settings,
-                        priceCategories: [
-                          ...getEffectivePriceCategories(prev.settings.priceCategories),
-                          { id: newCatId, name: trimmed, singlePrice: priceVal },
-                        ],
-                      },
-                      recipes: prev.recipes.map((r) =>
-                        r.id === selectedRecipe.id
-                          ? { ...r, priceCategoryId: newCatId, sellingPrice: priceVal }
-                          : r
-                      ),
-                    }));
-                    setCustomPriceModeByRecipe((prev) => ({
-                      ...prev,
-                      [selectedRecipe.id]: false,
-                    }));
-                    setNewPriceCatName('');
-                    setNewPriceCatSingle('');
-                    setShowAddPriceCatForm(false);
-                  };
-
-                  return (
-                    <div className="space-y-2">
-                      <div className="flex justify-between items-center gap-2">
-                        <span className="text-xs font-bold text-[#6b8799]">หมวดราคาใน POS:</span>
-                        <div className="flex items-center gap-1.5">
-                          <select
-                            value={selectValue}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              if (val === '__add_new__') {
-                                setShowAddPriceCatForm(true);
-                                return;
-                              }
-                              setShowAddPriceCatForm(false);
-                              if (val === 'custom') {
-                                setCustomPriceModeByRecipe((prev) => ({
-                                  ...prev,
-                                  [selectedRecipe.id]: true,
-                                }));
-                                onUpdateState((prev) => ({
-                                  ...prev,
-                                  recipes: prev.recipes.map((r) =>
-                                    r.id === selectedRecipe.id
-                                      ? {
-                                          ...r,
-                                          priceCategoryId: 'custom',
-                                          sellingPrice:
-                                            typeof r.sellingPrice === 'number'
-                                              ? r.sellingPrice
-                                              : effectivePrice,
-                                        }
-                                      : r
-                                  ),
-                                }));
-                              } else {
-                                const picked = allPriceCategories.find((c) => c.id === val);
-                                const tierPrice = picked?.singlePrice ?? 0;
-                                setCustomPriceModeByRecipe((prev) => ({
-                                  ...prev,
-                                  [selectedRecipe.id]: false,
-                                }));
-                                onUpdateState((prev) => ({
-                                  ...prev,
-                                  recipes: prev.recipes.map((r) =>
-                                    r.id === selectedRecipe.id
-                                      ? { ...r, priceCategoryId: val, sellingPrice: tierPrice }
-                                      : r
-                                  ),
-                                }));
-                              }
-                            }}
-                            className="bg-white border border-[#eae3cf] rounded-lg px-2.5 py-1 text-xs font-extrabold text-[#118cd1]"
-                          >
-                            {allPriceCategories.map((cat) => (
-                              <option key={cat.id} value={cat.id}>
-                                {cat.halfPrice !== undefined
-                                  ? `${cat.name} (฿${cat.singlePrice} / ฿${cat.halfPrice})`
-                                  : `${cat.name} (฿${cat.singlePrice})`}
-                              </option>
-                            ))}
-                            <option value="__add_new__">+ เพิ่มหมวดราคาใหม่...</option>
-                            <option value="custom">ระบุราคาเอง</option>
-                          </select>
-                          {selectedCatObj && (
-                            <button
-                              type="button"
-                              title={`ลบหมวดราคา "${selectedCatObj.name}"`}
-                              onClick={() => {
-                                onUpdateState((prev) => {
-                                  const base = getEffectivePriceCategories(
-                                    prev.settings.priceCategories
-                                  );
-                                  return {
-                                    ...prev,
-                                    settings: {
-                                      ...prev.settings,
-                                      priceCategories: base.filter(
-                                        (c) => c.id !== selectedCatObj.id
-                                      ),
-                                    },
-                                    recipes: prev.recipes.map((r) => {
-                                      const isInDeleted =
-                                        r.priceCategoryId === selectedCatObj.id ||
-                                        (!r.priceCategoryId &&
-                                          getRecipeSellingPrice(r) === selectedCatObj.singlePrice);
-                                      return isInDeleted
-                                        ? { ...r, priceCategoryId: 'custom', sellingPrice: 0 }
-                                        : r;
-                                    }),
-                                  };
-                                });
-                              }}
-                              className="p-1 rounded-md text-rose-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      {showAddPriceCatForm && (
-                        <form
-                          onSubmit={handleSaveNewPriceCategory}
-                          className="bg-white rounded-xl p-2.5 border border-[#118cd1]/30 space-y-2"
-                        >
-                          <div className="text-[11px] font-bold text-[#0d3a57]">
-                            เพิ่มหมวดราคาใหม่
-                          </div>
-                          <div className="grid grid-cols-5 gap-2">
-                            <input
-                              type="text"
-                              placeholder="ชื่อหมวด (เช่น Special)"
-                              value={newPriceCatName}
-                              onChange={(e) => setNewPriceCatName(e.target.value)}
-                              className="col-span-3 border border-[#eae3cf] rounded-lg px-2 py-1 text-xs font-semibold focus:outline-none focus:border-[#118cd1]"
-                              required
-                              autoFocus
-                            />
-                            <input
-                              type="number"
-                              min={0}
-                              step="any"
-                              placeholder="ราคา (฿)"
-                              value={newPriceCatSingle}
-                              onChange={(e) => setNewPriceCatSingle(e.target.value)}
-                              className="col-span-2 border border-[#eae3cf] rounded-lg px-2 py-1 text-xs font-bold text-right focus:outline-none focus:border-[#118cd1]"
-                              required
-                            />
-                          </div>
-                          <div className="flex justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setShowAddPriceCatForm(false);
-                                setNewPriceCatName('');
-                                setNewPriceCatSingle('');
-                              }}
-                              className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-[#6b8799] hover:bg-slate-100"
-                            >
-                              ยกเลิก
-                            </button>
-                            <button
-                              type="submit"
-                              className="px-3 py-1 rounded-lg text-[11px] font-bold bg-[#118cd1] text-white hover:bg-[#0e76b2]"
-                            >
-                              บันทึกหมวดราคา
-                            </button>
-                          </div>
-                        </form>
-                      )}
-
-                      {isCustomPriceMode && (
-                        <div className="flex justify-between items-center gap-2">
-                          <span className="text-xs font-bold text-[#6b8799]">ราคาขายที่ระบุเอง (฿):</span>
-                          <input
-                            type="number"
-                            min={0}
-                            step="any"
-                            value={
-                              typeof selectedRecipe.sellingPrice === 'number'
-                                ? selectedRecipe.sellingPrice
-                                : effectivePrice
-                            }
-                            onChange={(e) =>
-                              onUpdateState((prev) => ({
-                                ...prev,
-                                recipes: prev.recipes.map((r) =>
-                                  r.id === selectedRecipe.id
-                                    ? {
-                                        ...r,
-                                        priceCategoryId: 'custom',
-                                        sellingPrice: Math.max(0, parseFloat(e.target.value) || 0),
-                                      }
-                                    : r
-                                ),
-                              }))
-                            }
-                            className="w-24 text-right bg-white border border-[#eae3cf] rounded-lg px-2.5 py-1 text-xs font-extrabold text-[#118cd1] focus:outline-none focus:border-[#118cd1]"
-                          />
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
-
-                <div className="flex justify-between text-xs pt-2 border-t border-[#eae3cf]">
-                  <span className="text-[#6b8799]">ต้นทุนวัตถุดิบ (สั่ง 1 ถ้วยเต็ม):</span>
-                  <b className="text-[#0d3a57]">
-                    {formatBaht(selectedCost.ingredientCostPerFullCup)}
-                  </b>
-                </div>
-
-                <div className="pt-3 border-t-2 border-[#eae3cf] flex justify-between items-baseline">
-                  <span className="font-extrabold text-[#0d3a57]">รวมต้นทุนวัตถุดิบ / 1 ชิ้น:</span>
-                  <span className="text-xl font-black text-[#118cd1]">
-                    {formatBaht(selectedCost.ingredientCostPerFullCup)}
-                  </span>
-                </div>
-              </div>
-
-              {/* เปรียบเทียบกับราคาขายใน POS (ไม่รวม Consumables) */}
-              {(() => {
-                const ingOnlyCost = selectedCost.ingredientCostPerFullCup;
-                const ingOnlyProfit = selectedCost.sellingPriceSingle - ingOnlyCost;
-                const ingOnlyMargin =
-                  selectedCost.sellingPriceSingle > 0
-                    ? (ingOnlyProfit / selectedCost.sellingPriceSingle) * 100
-                    : 0;
-                return (
-                  <div className="bg-emerald-50/70 rounded-xl p-4 border border-emerald-200 space-y-2 flex flex-col justify-between">
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-800">
-                        <Sparkles className="w-4 h-4 text-emerald-600" />
-                        กำไรต่อชิ้นเมื่อขายใน POS
-                      </div>
-                      <div className="flex justify-between text-xs">
-                        <span className="text-emerald-900">
-                          ราคาขาย 1 ชิ้น{selectedRecipe.category ? ` (${selectedRecipe.category})` : ''}:
-                        </span>
-                        <b className="text-emerald-950">
-                          {formatBaht(selectedCost.sellingPriceSingle)}
-                        </b>
-                      </div>
-                      <div className="flex justify-between text-xs">
-                        <span className="text-emerald-900">หัก ต้นทุนวัตถุดิบ:</span>
-                        <b className="text-rose-700">-{formatBaht(ingOnlyCost)}</b>
-                      </div>
-                    </div>
-                    <div className="pt-2 border-t border-emerald-200 flex justify-between items-baseline">
-                      <span className="text-xs font-extrabold text-emerald-900">กำไรขั้นต้น / ชิ้น:</span>
-                      <span
-                        className={`text-lg font-black ${
-                          ingOnlyProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'
-                        }`}
-                      >
-                        {ingOnlyProfit >= 0 ? '+' : ''}
-                        {formatBaht(ingOnlyProfit)} ({ingOnlyMargin.toFixed(1)}%)
-                      </span>
-                    </div>
-                  </div>
-                );
-              })()}
-            </div>
-          </div>
-
-          {/* SECTION 2 (ล่าง): สูตรการผลิต */}
           <div className="bg-white rounded-2xl p-5 shadow-sm border border-[#eae3cf] space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#eae3cf]">
               <div className="flex items-center gap-3">
@@ -1687,108 +1380,58 @@ export const RecipeCostView: React.FC<Props> = ({
               )}
             </div>
 
-            {/* ตารางส่วนผสมของสินค้านี้ พร้อม Dropdown เลือกล็อตการซื้อ */}
+            {/* ตารางส่วนผสมของสินค้านี้ (เฉพาะวัตถุดิบและปริมาณ) */}
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-sm">
                 <thead>
                   <tr className="border-b-2 border-[#eae3cf] text-xs text-[#6b8799] uppercase">
                     <th className="py-2.5 px-2.5">วัตถุดิบที่ใช้</th>
-                    <th className="py-2.5 px-2.5">
-                      ใช้วัตถุดิบของการซื้อครั้งไหน (Lot / ราคา)
-                    </th>
-                    <th className="py-2.5 px-2.5 text-right">ราคา/กรัม</th>
-                    <th className="py-2.5 px-2.5 text-right">
-                      {selectedRecipe.mode === 'per_cup'
-                        ? 'ปริมาณ (กรัม/ชิ้น)'
-                        : `ปริมาณ/หม้อ (รวม ${selectedCost.effectiveBatchGrams.toLocaleString()} g)`}
-                    </th>
-                    <th className="py-2.5 px-2.5 text-right">ต้นทุน/ชิ้น</th>
-                    <th className="py-2.5 px-2 text-center">ลบ</th>
+                    <th className="py-2.5 px-2.5 text-right">ปริมาณ (กรัม)</th>
+                    <th className="py-2.5 px-2 text-center w-14">ลบ</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#eae3cf]">
-                  {selectedCost.lineBreakdowns.map((line) => {
-                    const ingLots = state.ingredientLots
-                      .filter((l) => l.ingredientId === line.ingredientId)
-                      .sort(
-                        (a, b) =>
-                          a.purchaseDate.localeCompare(b.purchaseDate) || a.id.localeCompare(b.id)
-                      );
-
-  return (
-                      <tr key={line.ingredientId} className="hover:bg-[#fef9ec]/60">
-                        <td className="py-2.5 px-2.5 font-extrabold text-[#0d3a57]">
-                          {line.ingredientName}
-                        </td>
-                        <td className="py-2.5 px-2.5">
-                          <select
-                            value={line.selectedLotId || 'fifo'}
+                  {selectedCost.lineBreakdowns.map((line) => (
+                    <tr key={line.ingredientId} className="hover:bg-[#fef9ec]/60">
+                      <td className="py-2.5 px-2.5 font-extrabold text-[#0d3a57]">
+                        {line.ingredientName}
+                      </td>
+                      <td className="py-2.5 px-2.5 text-right">
+                        <div className="inline-flex items-center gap-1">
+                          <input
+                            type="number"
+                            step="any"
+                            min="0"
+                            value={line.gramsPerBatch}
                             onChange={(e) =>
-                              handleUpdateIngredientLotSelection(
+                              handleUpdateIngredientGrams(
                                 line.ingredientId,
-                                e.target.value
+                                parseFloat(e.target.value) || 0
                               )
                             }
-                            className="w-full max-w-[270px] bg-[#fef9ec] border border-[#eae3cf] focus:border-[#118cd1] rounded-lg px-2 py-1.5 text-xs font-bold text-[#0d3a57]"
-                          >
-                            <option value="fifo">
-                              🔄 ตัดตามคิว FIFO อัตโนมัติ ({line.activeVendor})
-                            </option>
-                            <option value="latest">📌 ใช้ราคาล็อตล่าสุดที่ซื้อเข้า</option>
-                            {ingLots.map((lot, idx) => (
-                              <option key={lot.id} value={lot.id}>
-                                ครั้งที่ {idx + 1}: {lot.purchaseDate} · {lot.vendor} (
-                                {formatBaht(lot.costPerGram, 4)}/g)
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                        <td className="py-2.5 px-2.5 text-right font-mono text-xs font-bold text-[#0d3a57]">
-                          {formatBaht(line.costPerGram, 4)}
-                        </td>
-                        <td className="py-2.5 px-2.5 text-right">
-                          <div className="inline-flex items-center gap-1">
-                            <input
-                              type="number"
-                              step="any"
-                              min="0"
-                              value={line.gramsPerBatch}
-                              onChange={(e) =>
-                                handleUpdateIngredientGrams(
-                                  line.ingredientId,
-                                  parseFloat(e.target.value) || 0
-                                )
-                              }
-                              className="w-20 bg-[#fef9ec] border border-[#eae3cf] focus:border-[#118cd1] rounded-lg px-2 py-1 text-right font-extrabold text-[#0d3a57]"
-                            />
-                            <span className="text-xs text-[#6b8799]">g</span>
-                          </div>
-                        </td>
-                        <td className="py-2.5 px-2.5 text-right font-extrabold text-[#118cd1]">
-                          {formatBaht(line.costPerCup, 2)}
-                        </td>
-                        <td className="py-2.5 px-2 text-center">
-                          <button
-                            onClick={() => handleRemoveIngredientFromRecipe(line.ingredientId)}
-                            className="text-rose-500 hover:bg-rose-50 p-1 rounded"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                            className="w-24 bg-[#fef9ec] border border-[#eae3cf] focus:border-[#118cd1] rounded-lg px-2 py-1 text-right font-extrabold text-[#0d3a57]"
+                          />
+                          <span className="text-xs text-[#6b8799]">g</span>
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-2 text-center">
+                        <button
+                          onClick={() => handleRemoveIngredientFromRecipe(line.ingredientId)}
+                          className="text-rose-500 hover:bg-rose-50 p-1 rounded cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
                 <tfoot>
                   <tr className="bg-[#fef9ec] font-extrabold text-[#0d3a57] border-t-2 border-[#eae3cf]">
-                    <td colSpan={3} className="py-3 px-2.5">
-                      รวมต้นทุนวัตถุดิบต่อ 1 ชิ้น ({selectedRecipe.name})
+                    <td className="py-3 px-2.5">
+                      ปริมาณวัตถุดิบรวมทั้งหมด ({selectedRecipe.name})
                     </td>
-                    <td className="py-3 px-2.5 text-right">
-                      {selectedCost.gramsPerFullCup.toFixed(1)} g / ชิ้น
-                    </td>
-                    <td className="py-3 px-2.5 text-right text-base text-[#118cd1]">
-                      {formatBaht(selectedCost.ingredientCostPerFullCup, 2)}
+                    <td className="py-3 px-2.5 text-right text-[#118cd1]">
+                      {selectedCost.rawTotalBatchGrams.toLocaleString()} g
                     </td>
                     <td />
                   </tr>
@@ -1796,11 +1439,11 @@ export const RecipeCostView: React.FC<Props> = ({
               </table>
             </div>
 
-            {/* ฟอร์มดึงวัตถุดิบเข้าสูตร พร้อมระบุว่าใช้การซื้อครั้งไหน */}
+            {/* ฟอร์มดึงวัตถุดิบเข้าสูตร */}
             <div className="bg-[#fef9ec] p-4 rounded-xl border border-[#eae3cf] space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-extrabold text-[#0d3a57]">
-                  + ดึงวัตถุดิบเข้าสูตรนี้ (พร้อมเลือกได้ว่าจะใช้วัตถุดิบของการซื้อครั้งไหน):
+                  + ดึงวัตถุดิบเข้าสูตรนี้:
                 </span>
                 <div className="flex flex-wrap items-center gap-3">
                   <button
@@ -1824,7 +1467,7 @@ export const RecipeCostView: React.FC<Props> = ({
                 onSubmit={handleAddIngredientToRecipe}
                 className="grid grid-cols-1 sm:grid-cols-12 gap-2.5"
               >
-                <div className="sm:col-span-4">
+                <div className="sm:col-span-7">
                   <label className="block text-[11px] font-bold text-[#6b8799] mb-1">
                     1. เลือกวัตถุดิบ
                   </label>
@@ -1844,30 +1487,10 @@ export const RecipeCostView: React.FC<Props> = ({
                   </select>
                 </div>
 
-                <div className="sm:col-span-5">
-                  <label className="block text-[11px] font-bold text-[#6b8799] mb-1">
-                    2. ใช้ราคาจากการซื้อครั้งไหน (Lot)
-                  </label>
-                  <select
-                    value={addIngLotId}
-                    onChange={(e) => setAddIngLotId(e.target.value)}
-                    className="w-full bg-white border border-[#eae3cf] rounded-lg px-2.5 py-2 text-xs font-bold text-[#0d3a57]"
-                  >
-                    <option value="fifo">🔄 อัตโนมัติตามคิว FIFO (เข้าก่อน-ออกก่อน)</option>
-                    <option value="latest">📌 ล็อตล่าสุดที่ซื้อเข้า</option>
-                    {lotsForAddIngredient.map((lot, idx) => (
-                      <option key={lot.id} value={lot.id}>
-                        ครั้งที่ {idx + 1}: {lot.purchaseDate} · {lot.vendor} (
-                        {formatBaht(lot.costPerGram, 4)}/g)
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="sm:col-span-3 flex items-end gap-1.5">
+                <div className="sm:col-span-5 flex items-end gap-1.5">
                   <div className="flex-1">
                     <label className="block text-[11px] font-bold text-[#6b8799] mb-1">
-                      3. ปริมาณ (กรัม)
+                      2. ปริมาณ (กรัม)
                     </label>
                     <input
                       type="number"
