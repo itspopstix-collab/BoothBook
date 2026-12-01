@@ -118,6 +118,23 @@ export const FifoInventoryView: React.FC<Props> = ({
     setAddSlotTargetPkg(null);
   };
 
+  const handleToggleAutoDeduct = (item: PackagingItem) => {
+    const current = item.autoDeductOnSale !== false && item.usagePerCup > 0;
+    const next = !current;
+    onUpdateState((prev) => ({
+      ...prev,
+      packagingItems: prev.packagingItems.map((p) =>
+        p.id === item.id
+          ? {
+              ...p,
+              autoDeductOnSale: next,
+              usagePerCup: next && p.usagePerCup <= 0 ? 1 : p.usagePerCup,
+            }
+          : p
+      ),
+    }));
+  };
+
   const handleDeletePackagingItem = (item: PackagingItem) => {
     if (!window.confirm(`ต้องการลบ "${item.name}" และประวัติล็อตทั้งหมดของรายการนี้หรือไม่?`)) return;
     onUpdateState((prev) => ({
@@ -343,7 +360,9 @@ export const FifoInventoryView: React.FC<Props> = ({
                               {item.name}
                             </h4>
                             <span className="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#90d4ec]/30 text-[#0d3a57]">
-                              ตัดอัตโนมัติ {item.usagePerCup} {item.unit} / 1 ชิ้นที่ขาย
+                              {item.autoDeductOnSale !== false && item.usagePerCup > 0
+                                ? `ตัดอัตโนมัติ ${item.usagePerCup} ${item.unit} / 1 ชิ้นที่ขาย`
+                                : 'ไม่หักอัตโนมัติ (ปรับยอดเอง)'}
                             </span>
                           </div>
                           <button
@@ -355,6 +374,16 @@ export const FifoInventoryView: React.FC<Props> = ({
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
+
+                        <label className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-white/80 border border-[#eae3cf] text-[11px] font-bold text-[#0d3a57] cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={item.autoDeductOnSale !== false && item.usagePerCup > 0}
+                            onChange={() => handleToggleAutoDeduct(item)}
+                            className="rounded border-[#cbd5e1] text-[#118cd1] focus:ring-[#118cd1] cursor-pointer"
+                          />
+                          <span>หักลบจำนวนตามสินค้าที่ขายไป</span>
+                        </label>
 
                         {activeLot ? (
                           <div className="bg-white rounded-xl p-2.5 border border-[#eae3cf]/80 text-[11px] space-y-1">

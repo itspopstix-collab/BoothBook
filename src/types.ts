@@ -5,6 +5,7 @@ export interface PackagingItem {
   name: string;
   unit: string; // เช่น "ชิ้น", "ใบ", "คัน", "กล่อง"
   usagePerCup: number; // จำนวนที่ใช้ต่อการขาย 1 หน่วยใน POS
+  autoDeductOnSale?: boolean; // หักลบสต็อกอัตโนมัติตามจำนวนสินค้าที่ขายหรือไม่ (default: true)
   applyToType: string; // 'all' หรือระบุประเภทสินค้า
   minStockAlert?: number;
 }

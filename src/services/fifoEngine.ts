@@ -667,7 +667,8 @@ function computeSingleEventFifo(
     if (item.applyToType === 'gelato') applicableCups = gelatoCups;
     if (item.applyToType === 'affogato') applicableCups = affogatoCups;
 
-    const posQuantityNeeded = applicableCups * item.usagePerCup;
+    const autoDeduct = item.autoDeductOnSale !== false;
+    const posQuantityNeeded = autoDeduct ? applicableCups * item.usagePerCup : 0;
     const extraQuantityNeeded = Math.max(0, Number(ev.extraPackagingUsage?.[item.id]) || 0);
     const totalQuantityNeeded = posQuantityNeeded + extraQuantityNeeded;
 
