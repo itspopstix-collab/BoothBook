@@ -230,7 +230,7 @@ export const RecipeCostView: React.FC<Props> = ({
         category: resolvedCat ? resolvedCat.name : '',
         sellingPrice: Math.max(0, parseFloat(newFlavorPrice) || 0),
         unitLabel: newFlavorUnit.trim() || 'ชิ้น',
-        mode: 'per_cup',
+        mode: 'per_batch',
         batchYieldCups: 1,
         halfScoopRatio: 0.5,
         ingredients: [],
@@ -1590,40 +1590,25 @@ export const RecipeCostView: React.FC<Props> = ({
                 </div>
               </div>
 
-              {/* เลือกโหมดการกรอกสูตร: ต่อ 1 ชิ้น หรือ ต่อ 1 ล็อตผลิต */}
-              <div className="flex items-center gap-2 bg-[#fef9ec] p-1.5 rounded-xl border border-[#eae3cf] text-xs font-bold">
-                <button
-                  onClick={() => {
-                    handleUpdateRecipeField('mode', 'per_cup');
-                    handleUpdateRecipeField('batchYieldCups', 1);
-                  }}
-                  className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
-                    selectedRecipe.mode === 'per_cup'
-                      ? 'bg-[#118cd1] text-white'
-                      : 'text-[#6b8799]'
-                  }`}
-                >
-                  กรอกสูตรต่อ 1 ชิ้น
-                </button>
-                <button
-                  onClick={() => {
+              {/* ปริมาณทั้งหมดที่ได้ต่อ 1 Batch */}
+              <label className="flex items-center gap-2 bg-[#fef9ec] px-3 py-2 rounded-xl border border-[#eae3cf] text-xs font-bold shrink-0">
+                <span className="text-[#6b8799]">ปริมาณทั้งหมดต่อ 1 Batch:</span>
+                <input
+                  type="number"
+                  min={0.1}
+                  step="any"
+                  value={selectedRecipe.batchYieldCups || 1}
+                  onChange={(e) => {
+                    const val = parseFloat(e.target.value);
                     handleUpdateRecipeField('mode', 'per_batch');
-                    if (!selectedRecipe.gramsPerCup || selectedRecipe.gramsPerCup <= 0) {
-                      handleUpdateRecipeField('gramsPerCup', 80);
-                    }
-                    if (!selectedRecipe.gramsPerHalfCup || selectedRecipe.gramsPerHalfCup <= 0) {
-                      handleUpdateRecipeField('gramsPerHalfCup', 40);
-                    }
+                    handleUpdateRecipeField('batchYieldCups', isNaN(val) || val <= 0 ? 1 : val);
                   }}
-                  className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
-                    selectedRecipe.mode === 'per_batch'
-                      ? 'bg-[#118cd1] text-white'
-                      : 'text-[#6b8799]'
-                  }`}
-                >
-                  กรอกสูตรต่อ 1 ล็อตผลิต (Batch)
-                </button>
-              </div>
+                  className="w-20 bg-white border border-[#eae3cf] focus:border-[#118cd1] focus:outline-none rounded-lg px-2 py-1 text-right font-black text-[#118cd1]"
+                />
+                <span className="text-[#0d3a57] font-extrabold">
+                  {selectedRecipe.unitLabel || 'ชิ้น'}
+                </span>
+              </label>
             </div>
 
             {/* แถบเลือก "ครั้งที่ทำ / การผลิตเติม Stock" ของสินค้านี้ (แต่ละครั้งใช้ปริมาณกรัมไม่เท่ากันได้) */}
@@ -1711,105 +1696,6 @@ export const RecipeCostView: React.FC<Props> = ({
                 </div>
               )}
             </div>
-
-            {selectedRecipe.mode === 'per_batch' && (
-              <div className="bg-[#90d4ec]/20 p-4 rounded-xl border border-[#90d4ec] space-y-3 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-extrabold text-sm text-[#0d3a57]">
-                    🥣 โหมดคำนวณต่อล็อตผลิต (คำนวณตามน้ำหนักกรัม)
-                  </span>
-                  <span className="px-2.5 py-1 rounded-lg bg-white border border-[#90d4ec] font-extrabold text-[#118cd1]">
-                    ต้นทุนวัตถุดิบ: {formatBaht(selectedCost.costPerGramOfFinishedIceCream, 4)} /
-                    กรัม (ตักได้ ~{selectedCost.yieldCups.toFixed(1)} ชิ้น/หม้อ)
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <label className="bg-white p-2.5 rounded-xl border border-[#eae3cf] flex flex-col justify-between gap-1">
-                    <span className="font-bold text-[#6b8799]">
-                      1. น้ำหนักรวมที่ได้ต่อ 1 ล็อตผลิต:
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="number"
-                        min="0"
-                        step="any"
-                        placeholder={String(selectedCost.rawTotalBatchGrams || 1000)}
-                        value={
-                          selectedRecipe.batchYieldGrams && selectedRecipe.batchYieldGrams > 0
-                            ? selectedRecipe.batchYieldGrams
-                            : ''
-                        }
-                        onChange={(e) => {
-                          const val = parseFloat(e.target.value);
-                          handleUpdateRecipeField(
-                            'batchYieldGrams',
-                            isNaN(val) || val <= 0 ? undefined : val
-                          );
-                        }}
-                        className="w-full bg-[#fef9ec] border border-[#eae3cf] focus:border-[#118cd1] focus:outline-none rounded-lg px-2.5 py-1.5 text-right font-black text-[#0d3a57]"
-                      />
-                      <span className="font-bold text-[#0d3a57] shrink-0">กรัม / หม้อ</span>
-                    </div>
-                    <span className="text-[10px] text-[#6b8799]">
-                      * เว้นว่างเพื่อใช้ผลรวมวัตถุดิบอัตโนมัติ (
-                      {selectedCost.rawTotalBatchGrams.toLocaleString()} กรัม)
-                    </span>
-                  </label>
-
-                  <label className="bg-white p-2.5 rounded-xl border border-[#eae3cf] flex flex-col justify-between gap-1">
-                    <span className="font-bold text-[#6b8799]">
-                      2. ปริมาณปริมาณต่อ 1 ชิ้น (สั่ง 1 ชิ้น):
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="number"
-                        min="1"
-                        step="any"
-                        value={selectedRecipe.gramsPerCup || 80}
-                        onChange={(e) => {
-                          const gCup = Math.max(1, parseFloat(e.target.value) || 80);
-                          handleUpdateRecipeField('gramsPerCup', gCup);
-                        }}
-                        className="w-full bg-[#fef9ec] border-2 border-[#118cd1] focus:outline-none rounded-lg px-2.5 py-1.5 text-right font-black text-[#118cd1]"
-                      />
-                      <span className="font-bold text-[#0d3a57] shrink-0">กรัม / ชิ้น</span>
-                    </div>
-                    <span className="text-[10px] text-[#118cd1] font-bold">
-                      = ต้นทุน {formatBaht(selectedCost.ingredientCostPerFullCup)} / ชิ้น
-                    </span>
-                  </label>
-
-                  <label className="bg-white p-2.5 rounded-xl border border-[#eae3cf] flex flex-col justify-between gap-1">
-                    <span className="font-bold text-[#6b8799]">
-                      3. ปริมาณตักต่อรส (เมื่อสั่ง 2 ชิ้นใน 1 ชิ้น):
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="number"
-                        min="1"
-                        step="any"
-                        value={
-                          selectedRecipe.gramsPerHalfCup ||
-                          (selectedRecipe.gramsPerCup || 80) * (selectedRecipe.halfScoopRatio || 0.5)
-                        }
-                        onChange={(e) => {
-                          const gHalf = Math.max(1, parseFloat(e.target.value) || 40);
-                          const gCup = selectedRecipe.gramsPerCup || 80;
-                          handleUpdateRecipeField('gramsPerHalfCup', gHalf);
-                          handleUpdateRecipeField('halfScoopRatio', gHalf / gCup);
-                        }}
-                        className="w-full bg-[#fef9ec] border border-[#eae3cf] focus:border-[#118cd1] focus:outline-none rounded-lg px-2.5 py-1.5 text-right font-black text-[#0d3a57]"
-                      />
-                      <span className="font-bold text-[#0d3a57] shrink-0">กรัม / รส</span>
-                    </div>
-                    <span className="text-[10px] text-[#6b8799] font-bold">
-                      = ต้นทุน {formatBaht(selectedCost.ingredientCostPerHalfCup)} / รส
-                    </span>
-                  </label>
-                </div>
-              </div>
-            )}
 
             {/* ตารางส่วนผสมของสินค้านี้ พร้อม Dropdown เลือกล็อตการซื้อ */}
             <div className="overflow-x-auto">

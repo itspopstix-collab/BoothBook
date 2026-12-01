@@ -210,17 +210,20 @@ export function resolveRecipeYieldMetrics(recipe: FlavorRecipe) {
     };
   }
 
-  // โหมดต่อ 1 หม้อปั่น (per_batch): ใช้หน่วยกรัม (กรัม/หม้อ และ กรัม/ถ้วย) เป็นหลัก
+  // โหมดต่อ 1 ล็อตผลิต (per_batch): หากระบุจำนวนชิ้นที่ได้ต่อ 1 Batch (batchYieldCups) ให้ใช้ค่านั้นโดยตรง
   const effectiveBatchGrams =
     recipe.batchYieldGrams && recipe.batchYieldGrams > 0
       ? recipe.batchYieldGrams
       : rawTotalBatchGrams;
   const servingGramsPerCup =
     recipe.gramsPerCup && recipe.gramsPerCup > 0 ? recipe.gramsPerCup : 80;
-  const yieldCups =
-    effectiveBatchGrams > 0 && servingGramsPerCup > 0
+  const hasExplicitBatchCups =
+    typeof recipe.batchYieldCups === 'number' && recipe.batchYieldCups > 0;
+  const yieldCups = hasExplicitBatchCups
+    ? recipe.batchYieldCups
+    : effectiveBatchGrams > 0 && servingGramsPerCup > 0
       ? effectiveBatchGrams / servingGramsPerCup
-      : Math.max(1, recipe.batchYieldCups || 1);
+      : 1;
   const servingGramsPerHalfCup =
     recipe.gramsPerHalfCup && recipe.gramsPerHalfCup > 0
       ? recipe.gramsPerHalfCup
