@@ -11,11 +11,11 @@ import {
   APP_THEMES,
   AppThemeId,
   DEFAULT_CUSTOM_PALETTE,
-  PALETTE_SWATCHES,
   applyAppTheme,
   getPaletteForTheme,
   getSavedThemeId,
 } from '../services/themes';
+import { ColorSpectrumPicker } from './ColorSpectrumPicker';
 import { resyncRangeAndVerifyCloud } from '../services/offlineSync';
 import {
   DAY_PASS_PACKS,
@@ -731,21 +731,18 @@ export const SettingsView: React.FC<Props> = ({
                     badge: '1',
                     title: 'สีปุ่ม (Button)',
                     desc: 'ปุ่มกด, เมนูที่เลือก, ไอคอนหลัก',
-                    swatches: PALETTE_SWATCHES.button,
                   },
                   {
                     key: 'space' as const,
                     badge: '2',
                     title: 'สี Space (พื้นหลัง)',
                     desc: 'พื้นหลังหน้าจอทั้งหมด',
-                    swatches: PALETTE_SWATCHES.space,
                   },
                   {
                     key: 'tab' as const,
                     badge: '3',
                     title: 'สี Tab (แถบเมนู & การ์ด)',
                     desc: 'แถบข้าง, แถบหัวเว็บ, การ์ดเนื้อหา',
-                    swatches: PALETTE_SWATCHES.tab,
                   },
                 ]
               ).map((item) => {
@@ -755,85 +752,20 @@ export const SettingsView: React.FC<Props> = ({
                     key={item.key}
                     className="rounded-2xl p-4 border border-[#eae3cf] bg-[#fef9ec]/50 space-y-3"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <div className="font-extrabold text-sm text-[#0d3a57] flex items-center gap-1.5">
-                          <span className="w-5 h-5 rounded-full bg-[#118cd1] text-white text-[11px] font-black inline-flex items-center justify-center">
-                            {item.badge}
-                          </span>
-                          <span>{item.title}</span>
-                        </div>
-                        <p className="text-[11px] text-[#6b8799] mt-0.5">{item.desc}</p>
+                    <div>
+                      <div className="font-extrabold text-sm text-[#0d3a57] flex items-center gap-1.5">
+                        <span className="w-5 h-5 rounded-full bg-[#118cd1] text-white text-[11px] font-black inline-flex items-center justify-center">
+                          {item.badge}
+                        </span>
+                        <span>{item.title}</span>
                       </div>
-
-                      {/* Native Color Wheel Picker */}
-                      <label
-                        className="relative w-10 h-10 rounded-xl border-2 border-white shadow-sm cursor-pointer overflow-hidden shrink-0 ring-1 ring-black/10 hover:scale-105 transition"
-                        style={{ backgroundColor: hex }}
-                        title="แตะเพื่อเลือกสีอิสระจากวงล้อสี"
-                      >
-                        <input
-                          type="color"
-                          value={hex}
-                          onChange={(e) => handleUpdatePaletteSlot(item.key, e.target.value)}
-                          className="opacity-0 absolute inset-0 w-full h-full cursor-pointer"
-                        />
-                      </label>
+                      <p className="text-[11px] text-[#6b8799] mt-0.5">{item.desc}</p>
                     </div>
 
-                    {/* Quick Palette Swatches */}
-                    <div className="grid grid-cols-6 gap-2 pt-1">
-                      {item.swatches.map((swatchHex) => {
-                        const isPicked = hex.toLowerCase() === swatchHex.toLowerCase();
-                        return (
-                          <button
-                            key={swatchHex}
-                            type="button"
-                            onClick={() => handleUpdatePaletteSlot(item.key, swatchHex)}
-                            className={`w-full aspect-square rounded-lg border transition cursor-pointer flex items-center justify-center ${
-                              isPicked
-                                ? 'scale-110 ring-2 ring-[#118cd1] ring-offset-1 border-white shadow-sm'
-                                : 'border-black/15 hover:scale-105'
-                            }`}
-                            style={{ backgroundColor: swatchHex }}
-                            title={swatchHex}
-                          >
-                            {isPicked && (
-                              <Check
-                                className="w-3.5 h-3.5"
-                                style={{
-                                  color:
-                                    swatchHex === '#ffffff' ||
-                                    swatchHex === '#fef9ec' ||
-                                    swatchHex === '#f8fafc' ||
-                                    swatchHex === '#f4f8f2' ||
-                                    swatchHex === '#eff6ff' ||
-                                    swatchHex === '#fff5f8' ||
-                                    swatchHex === '#fff8f0' ||
-                                    swatchHex === '#f9f6ff' ||
-                                    swatchHex === '#fefce8' ||
-                                    swatchHex === '#f1f5f9' ||
-                                    swatchHex === '#f0f9ff' ||
-                                    swatchHex === '#f0fdf4' ||
-                                    swatchHex === '#fdf2f8' ||
-                                    swatchHex === '#fff7ed' ||
-                                    swatchHex === '#f5f3ff' ||
-                                    swatchHex === '#e2e8f0'
-                                      ? '#0d3a57'
-                                      : '#ffffff',
-                                }}
-                              />
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Hex Code Display */}
-                    <div className="flex items-center justify-between text-[11px] font-mono text-[#6b8799] pt-0.5">
-                      <span>รหัสสีปัจจุบัน</span>
-                      <span className="font-bold text-[#0d3a57] uppercase">{hex}</span>
-                    </div>
+                    <ColorSpectrumPicker
+                      value={hex}
+                      onChange={(nextHex) => handleUpdatePaletteSlot(item.key, nextHex)}
+                    />
                   </div>
                 );
               })}
