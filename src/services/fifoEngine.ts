@@ -217,14 +217,15 @@ export function resolveRecipeYieldMetrics(recipe: FlavorRecipe) {
       : rawTotalBatchGrams;
   const servingGramsPerCup =
     recipe.gramsPerCup && recipe.gramsPerCup > 0 ? recipe.gramsPerCup : 80;
-  const isGramBatchUnit = recipe.batchYieldUnit === 'กรัม';
+  const isPieceOrCupBatchUnit =
+    recipe.batchYieldUnit === 'ถ้วย' || recipe.batchYieldUnit === 'ชิ้น';
   const hasExplicitBatchCups =
-    !isGramBatchUnit && typeof recipe.batchYieldCups === 'number' && recipe.batchYieldCups > 0;
+    isPieceOrCupBatchUnit && typeof recipe.batchYieldCups === 'number' && recipe.batchYieldCups > 0;
   const yieldCups = hasExplicitBatchCups
     ? recipe.batchYieldCups
     : effectiveBatchGrams > 0 && servingGramsPerCup > 0
       ? effectiveBatchGrams / servingGramsPerCup
-      : 1;
+      : Math.max(1, recipe.batchYieldCups || 1);
   const servingGramsPerHalfCup =
     recipe.gramsPerHalfCup && recipe.gramsPerHalfCup > 0
       ? recipe.gramsPerHalfCup

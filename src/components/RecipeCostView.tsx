@@ -1233,12 +1233,7 @@ export const RecipeCostView: React.FC<Props> = ({
                   </h3>
                   {(() => {
                     const batchUnit: 'กรัม' | 'ถ้วย' | 'ชิ้น' =
-                      selectedRecipe.batchYieldUnit ||
-                      (selectedRecipe.unitLabel === 'ถ้วย'
-                        ? 'ถ้วย'
-                        : selectedRecipe.unitLabel === 'กรัม'
-                          ? 'กรัม'
-                          : 'ชิ้น');
+                      selectedRecipe.batchYieldUnit || 'กรัม';
                     const isGram = batchUnit === 'กรัม';
                     return (
                       <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs">
