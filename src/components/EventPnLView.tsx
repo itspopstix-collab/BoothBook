@@ -1776,9 +1776,6 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                     <Package className="w-5 h-5 text-[#118cd1]" />
                     การเลือกตัดสต็อกแพ็กเกจจิ้งตามล็อตที่สั่งซื้อ ({pnl.totalCupsSold} ชิ้น)
                   </h3>
-                  <p className="text-xs text-[#6b8799] mt-0.5">
-                    เลือกได้เลยว่าใช้ของจากการสั่งซื้อครั้งไหน และสามารถเพิ่มได้มากกว่า 1 เจ้าในบูธเดียว (เช่น ของหมดกลางทางแล้วซื้อเพิ่มหน้างาน)
-                  </p>
                 </div>
                 <span className="text-base font-extrabold text-[#118cd1]">
                   รวม {formatBaht(pnl.totalPackagingCost)}
