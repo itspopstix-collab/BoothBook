@@ -95,8 +95,8 @@ export const App: React.FC<{
 
   // ซิงค์ธีมสีแอปให้ตรงกับที่เลือกไว้ (และอัปเดต theme-color สำหรับ iPad PWA)
   useEffect(() => {
-    applyAppTheme(state.settings.themeId || getSavedThemeId());
-  }, [state.settings.themeId]);
+    applyAppTheme(state.settings.themeId || getSavedThemeId(), state.settings.customPalette);
+  }, [state.settings.themeId, state.settings.customPalette]);
 
   const handleFlushOfflineQueue = async (targetState: AppDatabaseState = state) => {
     if (!checkOnline()) return;

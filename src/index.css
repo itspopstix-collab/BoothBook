@@ -102,6 +102,16 @@ html[data-theme] .bg-\[\#118cd1\] {
   background-color: var(--bb-pri) !important;
 }
 
+html[data-theme='custom'] .bg-\[\#118cd1\].text-white {
+  color: var(--bb-btn-text, #ffffff) !important;
+}
+
+html[data-theme] .bg-white,
+html[data-theme] .bg-white\/95,
+html[data-theme] .bg-white\/90 {
+  background-color: var(--bb-card, #ffffff) !important;
+}
+
 html[data-theme] .bg-\[\#118cd1\]\/5,
 html[data-theme] .bg-\[\#118cd1\]\/10,
 html[data-theme] .bg-\[\#e8f5fd\] {
@@ -170,16 +180,13 @@ html[data-theme] .to-\[\#118cd1\] {
   --tw-gradient-to: var(--bb-pri) var(--tw-gradient-to-position) !important;
 }
 
-/* Midnight Dark mode surface & form polish */
-html[data-theme='midnight'] .bg-white,
-html[data-theme='midnight'] .bg-white\/95,
-html[data-theme='midnight'] .bg-white\/90 {
-  background-color: var(--bb-card) !important;
-}
-
+/* Dark mode surface & form polish (Midnight preset or dark custom Tab palette) */
 html[data-theme='midnight'] .bg-slate-50,
 html[data-theme='midnight'] .bg-gray-50,
-html[data-theme='midnight'] .bg-slate-100 {
+html[data-theme='midnight'] .bg-slate-100,
+html[data-theme-dark='true'] .bg-slate-50,
+html[data-theme-dark='true'] .bg-gray-50,
+html[data-theme-dark='true'] .bg-slate-100 {
   background-color: var(--bb-surface) !important;
 }
 
@@ -187,24 +194,31 @@ html[data-theme='midnight'] .text-\[\#118cd1\] {
   color: var(--bb-sky) !important;
 }
 
-html[data-theme='midnight'] .bg-\[\#0d3a57\] {
+html[data-theme='midnight'] .bg-\[\#0d3a57\],
+html[data-theme-dark='true'] .bg-\[\#0d3a57\] {
   background-color: #1e293b !important;
 }
 
-html[data-theme='midnight'] .from-\[\#0d3a57\] {
+html[data-theme='midnight'] .from-\[\#0d3a57\],
+html[data-theme-dark='true'] .from-\[\#0d3a57\] {
   --tw-gradient-from: #0f172a var(--tw-gradient-from-position) !important;
 }
 
-html[data-theme='midnight'] input:not([type='checkbox']):not([type='radio']):not([type='range']),
+html[data-theme='midnight'] input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']),
 html[data-theme='midnight'] select,
-html[data-theme='midnight'] textarea {
+html[data-theme='midnight'] textarea,
+html[data-theme-dark='true'] input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']),
+html[data-theme-dark='true'] select,
+html[data-theme-dark='true'] textarea {
   background-color: #0f172a !important;
   color: #f1f5f9 !important;
   border-color: #334155 !important;
 }
 
 html[data-theme='midnight'] input::placeholder,
-html[data-theme='midnight'] textarea::placeholder {
+html[data-theme='midnight'] textarea::placeholder,
+html[data-theme-dark='true'] input::placeholder,
+html[data-theme-dark='true'] textarea::placeholder {
   color: #64748b !important;
 }
 

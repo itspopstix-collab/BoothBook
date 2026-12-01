@@ -292,6 +292,12 @@ export interface EventPnLResult {
 
 export type CloudStorageBackend = 'supabase' | 'google_sheets';
 
+export interface CustomThemePalette {
+  button: string;
+  space: string;
+  tab: string;
+}
+
 export interface PosConnectionSettings {
   storageBackend?: CloudStorageBackend;
   sheetId: string;
@@ -306,6 +312,7 @@ export interface PosConnectionSettings {
   users?: ManagedAppUser[];
   customRoles?: string[];
   themeId?: string;
+  customPalette?: CustomThemePalette;
 }
 
 export type AppTabKey = 'pos' | 'events' | 'warehouse' | 'recipes' | 'price_groups' | 'settings';

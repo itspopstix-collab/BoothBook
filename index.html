@@ -18,6 +18,22 @@
           var t = localStorage.getItem('boothbook_theme_v1');
           if (t && t !== 'classic') {
             document.documentElement.setAttribute('data-theme', t);
+            if (t === 'midnight') {
+              document.documentElement.setAttribute('data-theme-dark', 'true');
+            } else if (t === 'custom') {
+              var raw = localStorage.getItem('boothbook_custom_palette_css_v1');
+              if (raw) {
+                var parsed = JSON.parse(raw);
+                if (parsed && parsed.isDark) {
+                  document.documentElement.setAttribute('data-theme-dark', 'true');
+                }
+                if (parsed && parsed.vars) {
+                  Object.keys(parsed.vars).forEach(function (k) {
+                    document.documentElement.style.setProperty(k, parsed.vars[k]);
+                  });
+                }
+              }
+            }
           }
         } catch (e) {}
       })();
