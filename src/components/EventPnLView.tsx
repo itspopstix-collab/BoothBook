@@ -1558,33 +1558,6 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                   </label>
                 </div>
               </div>
-
-              {/* ปุ่ม Sync กับ POS */}
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  onClick={() => handleSyncFromRefvPosCloud(true)}
-                  disabled={syncing}
-                  className="inline-flex items-center gap-2 bg-[#118cd1] hover:bg-[#0e78b5] disabled:opacity-50 text-white font-bold px-4 py-2.5 rounded-xl shadow-sm transition cursor-pointer text-sm"
-                >
-                  <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
-                  {syncing ? 'กำลังดึงข้อมูล...' : 'Sync ยอดขายจาก POS (ตามช่วงเวลาบูธ)'}
-                </button>
-
-                <button
-                  onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-2 bg-[#90d4ec]/30 hover:bg-[#90d4ec]/50 text-[#0d3a57] font-bold px-3.5 py-2.5 rounded-xl transition cursor-pointer text-sm"
-                >
-                  <Upload className="w-4 h-4 text-[#118cd1]" />
-                  นำเข้า CSV จาก POS
-                </button>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".csv"
-                  onChange={handleCsvFileUpload}
-                  className="hidden"
-                />
-              </div>
             </div>
 
             {syncMessage && (
