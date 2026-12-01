@@ -536,11 +536,11 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
 
         {/* กลาง: รายการสินค้า */}
         <div className={`${categories.length > 0 ? 'lg:col-span-6' : 'lg:col-span-8'} space-y-4`}>
-          {/* Bar เล็กๆ เลือกตัวเลือกการขาย (Default = ขายปกติ) */}
+          {/* Bar เลือกตัวเลือกการขาย (Default = ขายปกติ) */}
           {hasSellingOptions && (
-            <div className="bg-white rounded-xl px-3 py-2 border border-[#eae3cf] shadow-xs space-y-2">
-              <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                <Layers className="w-3.5 h-3.5 text-[#118cd1] shrink-0 mr-0.5" />
+            <div className="bg-white rounded-2xl px-3.5 py-2.5 border border-[#eae3cf] shadow-xs">
+              <div className="flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <Layers className="w-4 h-4 text-[#118cd1] shrink-0 mr-0.5" />
                 <button
                   type="button"
                   onClick={() => {
@@ -549,9 +549,9 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
                     setCustomPricePreviewProd(null);
                     setCustomPriceInput('');
                   }}
-                  className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                  className={`shrink-0 px-4 py-2 rounded-xl text-sm font-extrabold transition cursor-pointer ${
                     selectedOptionKey === '__normal__'
-                      ? 'bg-[#118cd1] text-white shadow-2xs'
+                      ? 'bg-[#118cd1] text-white shadow-xs'
                       : 'bg-[#fef9ec]/70 text-[#0d3a57] hover:bg-[#e8f5fd]'
                   }`}
                 >
@@ -574,16 +574,16 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
                           ? 'เลือก 1 รายการแล้วกรอกราคาขาย'
                           : `จิ้ม ${opt.itemsPerUnit} · ${describePricingMode(opt)}`
                       }
-                      className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer inline-flex items-center gap-1.5 ${
+                      className={`shrink-0 px-4 py-2 rounded-xl text-sm font-extrabold transition cursor-pointer inline-flex items-center gap-2 ${
                         isActive
-                          ? 'bg-[#118cd1] text-white shadow-2xs'
+                          ? 'bg-[#118cd1] text-white shadow-xs'
                           : 'bg-[#fef9ec]/70 text-[#0d3a57] hover:bg-[#e8f5fd]'
                       }`}
                     >
                       <span>{opt.name}</span>
                       {opt.pricingMode !== 'fixed_price' && (
                         <span
-                          className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full ${
+                          className={`text-xs font-bold px-2 py-0.5 rounded-full ${
                             isActive ? 'bg-white/20 text-white' : 'bg-white text-[#6b8799]'
                           }`}
                         >
