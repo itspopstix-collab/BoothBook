@@ -18,6 +18,9 @@ import {
   Layers,
   ArrowRight,
   CheckCircle2,
+  Eye,
+  Search,
+  X,
 } from 'lucide-react';
 
 interface Props {
@@ -49,11 +52,14 @@ export const FifoInventoryView: React.FC<Props> = ({
   const [pkgTotal, setPkgTotal] = useState('');
   const [pkgNote, setPkgNote] = useState('');
 
-  // ฟอร์มเพิ่มชนิดแพ็กเกจจิ้งใหม่
+  // ฟอร์มเพิ่มชนิดแพ็กเกจจิ้งใหม่ + ค้นหา + Modal Add/View Slot สำหรับ Consumables
   const [showNewPkgItem, setShowNewPkgItem] = useState(false);
   const [newPkgName, setNewPkgName] = useState('');
   const [newPkgUnit, setNewPkgUnit] = useState('ชิ้น');
   const [newPkgUsage, setNewPkgUsage] = useState('1');
+  const [pkgSearch, setPkgSearch] = useState('');
+  const [addSlotTargetPkg, setAddSlotTargetPkg] = useState<PackagingItem | null>(null);
+  const [viewSlotsTargetPkg, setViewSlotsTargetPkg] = useState<PackagingItem | null>(null);
 
   // ฟอร์มเพิ่มล็อตซื้อวัตถุดิบ (กรัม / กก. / ชิ้น)
   const [ingId, setIngId] = useState<string>(state.ingredients[0]?.id || '');
@@ -82,11 +88,12 @@ export const FifoInventoryView: React.FC<Props> = ({
 
   const handleAddPackagingLot = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!pkgItemId || parsedPkgQty <= 0 || parsedPkgTotal < 0) return;
+    const targetItemId = addSlotTargetPkg?.id || pkgItemId;
+    if (!targetItemId || parsedPkgQty <= 0 || parsedPkgTotal < 0) return;
 
     const newLot: PackagingLot = {
       id: 'lot-pkg-' + Date.now(),
-      itemId: pkgItemId,
+      itemId: targetItemId,
       purchaseDate: pkgDate,
       vendor: pkgVendor.trim() || 'ไม่ระบุร้านค้า',
       quantity: parsedPkgQty,
@@ -104,6 +111,18 @@ export const FifoInventoryView: React.FC<Props> = ({
     setPkgQty('');
     setPkgTotal('');
     setPkgNote('');
+    setAddSlotTargetPkg(null);
+  };
+
+  const handleDeletePackagingItem = (item: PackagingItem) => {
+    if (!window.confirm(`ต้องการลบ "${item.name}" และประวัติล็อตทั้งหมดของรายการนี้หรือไม่?`)) return;
+    onUpdateState((prev) => ({
+      ...prev,
+      packagingItems: prev.packagingItems.filter((p) => p.id !== item.id),
+      packagingLots: prev.packagingLots.filter((l) => l.itemId !== item.id),
+    }));
+    if (viewSlotsTargetPkg?.id === item.id) setViewSlotsTargetPkg(null);
+    if (addSlotTargetPkg?.id === item.id) setAddSlotTargetPkg(null);
   };
 
   const handleDeletePackagingLot = (lotId: string) => {
@@ -231,268 +250,153 @@ export const FifoInventoryView: React.FC<Props> = ({
       )}
 
       {effectiveSubTab === 'packaging' ? (
-        <div className="space-y-6">
-          {/* ฟอร์มบันทึกล็อตซื้อแพ็กเกจจิ้ง */}
-          <div className="bg-white rounded-2xl p-5 shadow-sm border border-[#eae3cf]">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="text-base font-extrabold text-[#0d3a57] flex items-center gap-2">
-                  <Plus className="w-5 h-5 text-[#118cd1]" />
-                  บันทึกการซื้อของใช้ / แพ็กเกจจิ้งเข้าคลัง (Purchase Lot)
-                </h3>
-                <p className="text-xs text-[#6b8799]">
-                  บันทึกแยกตามรอบที่ซื้อและระบุชื่อ Vendor ได้อิสระ (เช่น ซื้อ 100 ชิ้น ใช้ไป 80 ชิ้น เหลือ 20 ชิ้น แล้วซื้อเจ้าใหม่อีก 100 ชิ้น)
-                </p>
+        <div className="bg-white rounded-2xl p-5 shadow-sm border border-[#eae3cf] space-y-5">
+          {/* Header + Search + ปุ่มเพิ่มสินค้า Consumables ใหม่ */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base font-extrabold text-[#0d3a57] flex items-center gap-2">
+                <Package className="w-5 h-5 text-[#118cd1]" />
+                รายการสินค้า Consumables ทั้งหมด ({state.packagingItems.length})
+              </h3>
+              <p className="text-xs text-[#6b8799] mt-0.5">
+                จัดการสต็อกของใช้ / แพ็กเกจจิ้งแบบ FIFO กด Add Slot เพื่อเพิ่มล็อตซื้อเข้า หรือ View Slot เพื่อดูประวัติล็อต
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 sm:w-56">
+                <Search className="w-4 h-4 text-[#6b8799] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="ค้นหาสินค้า Consumables..."
+                  value={pkgSearch}
+                  onChange={(e) => setPkgSearch(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2 rounded-xl border border-[#eae3cf] bg-[#fef9ec]/60 text-xs font-semibold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
+                />
               </div>
               <button
                 type="button"
                 onClick={() => setShowNewPkgItem(true)}
-                className="text-xs font-bold text-[#118cd1] bg-[#90d4ec]/25 hover:bg-[#90d4ec]/40 px-3 py-2 rounded-xl cursor-pointer"
+                className="shrink-0 inline-flex items-center gap-1.5 bg-[#118cd1] hover:bg-[#0e78b5] text-white font-bold px-4 py-2 rounded-xl text-xs shadow-sm transition cursor-pointer"
               >
-                + เพิ่มประเภทของใช้ใหม่
+                <Plus className="w-4 h-4" /> เพิ่มสินค้า Consumable ใหม่
               </button>
             </div>
-
-            <form
-              onSubmit={handleAddPackagingLot}
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 bg-[#fef9ec] p-4 rounded-xl border border-[#eae3cf]"
-            >
-              <div>
-                <label className="block text-xs font-bold text-[#6b8799] mb-1">รายการของใช้ *</label>
-                <select
-                  value={pkgItemId}
-                  onChange={(e) => setPkgItemId(e.target.value)}
-                  className="w-full bg-white border border-[#eae3cf] rounded-lg px-3 py-2 text-sm font-bold text-[#0d3a57]"
-                >
-                  {state.packagingItems.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name} ({item.unit})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-[#6b8799] mb-1">วันที่ซื้อ *</label>
-                <input
-                  type="date"
-                  value={pkgDate}
-                  onChange={(e) => setPkgDate(e.target.value)}
-                  className="w-full bg-white border border-[#eae3cf] rounded-lg px-3 py-2 text-sm font-semibold text-[#0d3a57]"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-[#6b8799] mb-1">
-                  ชื่อร้านค้า / Vendor *
-                </label>
-                <input
-                  type="text"
-                  placeholder="เช่น ร้าน A, Shopee, Makro"
-                  value={pkgVendor}
-                  onChange={(e) => setPkgVendor(e.target.value)}
-                  className="w-full bg-white border border-[#eae3cf] rounded-lg px-3 py-2 text-sm font-semibold text-[#0d3a57]"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-[#6b8799] mb-1">จำนวนที่ซื้อ (ชิ้น) *</label>
-                <input
-                  type="number"
-                  step="any"
-                  placeholder="เช่น 100"
-                  value={pkgQty}
-                  onChange={(e) => setPkgQty(e.target.value)}
-                  className="w-full bg-white border border-[#eae3cf] rounded-lg px-3 py-2 text-sm font-bold text-[#0d3a57]"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-[#6b8799] mb-1">ราคารวมที่ซื้อ (บาท) *</label>
-                <input
-                  type="number"
-                  step="any"
-                  placeholder="เช่น 250"
-                  value={pkgTotal}
-                  onChange={(e) => setPkgTotal(e.target.value)}
-                  className="w-full bg-white border border-[#eae3cf] rounded-lg px-3 py-2 text-sm font-bold text-[#0d3a57]"
-                  required
-                />
-              </div>
-
-              <div className="flex flex-col justify-between">
-                <div className="text-xs text-[#6b8799]">
-                  ราคาต่อชิ้น:{' '}
-                  <b className="text-[#118cd1] text-sm">{formatBaht(previewPkgUnitCost, 2)}/ชิ้น</b>
-                </div>
-                <button
-                  type="submit"
-                  className="w-full bg-[#118cd1] hover:bg-[#0e78b5] text-white font-bold py-2 px-4 rounded-lg text-sm transition cursor-pointer mt-1"
-                >
-                  + บันทึกล็อตซื้อเข้า
-                </button>
-              </div>
-            </form>
           </div>
 
-          {/* แสดงการ์ดสต็อกและคิว FIFO ของแต่ละรายการแพ็กเกจจิ้ง */}
-          <div className="space-y-4">
-            {state.packagingItems.map((item) => {
-              const lotStates = sim.packagingLotStates[item.id] || [];
-              const totalPurchased = lotStates.reduce((s, l) => s + l.initialQty, 0);
-              const totalUsed = lotStates.reduce((s, l) => s + l.usedQty, 0);
-              const totalRemaining = lotStates.reduce((s, l) => s + l.remainingQty, 0);
-              const activeLot = lotStates.find((l) => l.remainingQty > 0);
-
+          {/* การ์ดสินค้า Consumables (รูปแบบเดียวกับหน้าวัตถุดิบ) */}
+          {(() => {
+            const q = pkgSearch.trim().toLowerCase();
+            const filteredPkgItems = state.packagingItems.filter(
+              (it) => !q || it.name.toLowerCase().includes(q) || it.unit.toLowerCase().includes(q)
+            );
+            if (filteredPkgItems.length === 0) {
               return (
-                <div
-                  key={item.id}
-                  className="bg-white rounded-2xl p-5 shadow-sm border border-[#eae3cf] space-y-4"
-                >
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-[#eae3cf]">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h4 className="text-lg font-extrabold text-[#0d3a57]">{item.name}</h4>
-                        <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#90d4ec]/30 text-[#0d3a57]">
-                          ตัดอัตโนมัติ {item.usagePerCup} {item.unit} / 1 ชิ้นที่ขายใน POS
-                        </span>
-                      </div>
-                      <p className="text-xs text-[#6b8799] mt-0.5">
-                        ล็อตที่กำลังถูกใช้งานปัจจุบัน:{' '}
-                        <b className="text-[#118cd1]">
-                          {activeLot
-                            ? `${activeLot.vendor} (${formatBaht(activeLot.unitCost)}/${item.unit})`
-                            : 'ใช้หมดทุกล็อตแล้ว'}
-                        </b>
-                      </p>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-4 text-sm">
-                      <div className="bg-[#fef9ec] px-3.5 py-2 rounded-xl border border-[#eae3cf]">
-                        <span className="text-xs text-[#6b8799] block">ซื้อเข้าสะสม</span>
-                        <b className="text-[#0d3a57]">
-                          {totalPurchased.toLocaleString()} {item.unit}
-                        </b>
-                      </div>
-                      <div className="bg-[#fef9ec] px-3.5 py-2 rounded-xl border border-[#eae3cf]">
-                        <span className="text-xs text-[#6b8799] block">ใช้ในบูธไปแล้ว</span>
-                        <b className="text-amber-700">
-                          {totalUsed.toLocaleString()} {item.unit}
-                        </b>
-                      </div>
-                      <div className="bg-emerald-50 px-3.5 py-2 rounded-xl border border-emerald-200">
-                        <span className="text-xs text-emerald-700 block font-semibold">
-                          คงเหลือพร้อมใช้
-                        </span>
-                        <b className="text-emerald-800 text-base">
-                          {totalRemaining.toLocaleString()} {item.unit}
-                        </b>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* ตารางแสดงแต่ละ Lot ตามลำดับ FIFO */}
-                  <div className="space-y-2.5">
-                    {lotStates.length === 0 ? (
-                      <p className="text-xs text-[#6b8799] py-2">
-                        ยังไม่มีประวัติการซื้อสำหรับรายการนี้
-                      </p>
-                    ) : (
-                      lotStates.map((lot, idx) => {
-                        const pctRemaining =
-                          lot.initialQty > 0 ? (lot.remainingQty / lot.initialQty) * 100 : 0;
-                        const isExhausted = lot.remainingQty <= 0;
-                        return (
-                          <div
-                            key={lot.lotId}
-                            className={`p-3.5 rounded-xl border transition ${
-                              isExhausted
-                                ? 'bg-slate-50 border-slate-200 opacity-85'
-                                : 'bg-[#fef9ec]/70 border-[#90d4ec]'
-                            }`}
-                          >
-                            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span
-                                  className={`px-2.5 py-0.5 rounded-lg text-xs font-extrabold ${
-                                    isExhausted
-                                      ? 'bg-slate-200 text-slate-600'
-                                      : 'bg-[#118cd1] text-white'
-                                  }`}
-                                >
-                                  Lot #{idx + 1} {isExhausted ? '(ใช้หมดแล้ว)' : '(มีของพร้อมตัด)'}
-                                </span>
-                                <span className="text-xs font-bold text-[#6b8799] flex items-center gap-1">
-                                  <Calendar className="w-3.5 h-3.5" /> {lot.purchaseDate}
-                                </span>
-                                <span className="text-sm font-extrabold text-[#0d3a57] flex items-center gap-1">
-                                  <Store className="w-4 h-4 text-[#118cd1]" /> {lot.vendor}
-                                </span>
-                              </div>
-
-                              <div className="flex flex-wrap items-center gap-4 text-xs">
-                                <span>
-                                  ซื้อมา: <b>{lot.initialQty.toLocaleString()}</b> {item.unit} (รวม{' '}
-                                  <b>{formatBaht(lot.totalPrice)}</b>)
-                                </span>
-                                <span className="px-2.5 py-1 rounded-lg bg-white border border-[#eae3cf] font-extrabold text-[#118cd1]">
-                                  ราคา {formatBaht(lot.unitCost)} / {item.unit}
-                                </span>
-                                <span>
-                                  ใช้ไปแล้ว: <b className="text-amber-700">{lot.usedQty}</b>{' '}
-                                  {item.unit}
-                                </span>
-                                <span className="font-extrabold text-sm text-emerald-700">
-                                  คงเหลือ: {lot.remainingQty.toLocaleString()} {item.unit}
-                                </span>
-                                <button
-                                  onClick={() => handleDeletePackagingLot(lot.lotId)}
-                                  className="text-rose-500 hover:bg-rose-50 p-1 rounded"
-                                  title="ลบล็อตนี้"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              </div>
-                            </div>
-
-                            {/* แถบ Progress Bar และประวัติว่าบูธไหนดึงล็อตนี้ไปใช้เท่าไหร่ */}
-                            <div className="mt-2.5 flex flex-col sm:flex-row sm:items-center gap-3">
-                              <div className="w-full sm:w-48 h-2 bg-slate-200 rounded-full overflow-hidden shrink-0">
-                                <div
-                                  className="h-full bg-[#1a9a5b] transition-all"
-                                  style={{ width: `${pctRemaining}%` }}
-                                />
-                              </div>
-
-                              <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                                {lot.usageByEvent.length === 0 ? (
-                                  <span className="text-[#6b8799]">ยังไม่ถูกตัดใช้ในงานออกบูธ</span>
-                                ) : (
-                                  lot.usageByEvent.map((u, i) => (
-                                    <span
-                                      key={`${u.eventId}-${i}`}
-                                      className="inline-flex items-center gap-1 bg-white px-2.5 py-0.5 rounded-md border border-[#eae3cf] text-[#0d3a57] font-semibold"
-                                    >
-                                      <ArrowRight className="w-3 h-3 text-[#118cd1]" />
-                                      {u.eventName}: ใช้ <b>{u.qtyUsed}</b> {item.unit} (
-                                      {formatBaht(u.cost)})
-                                    </span>
-                                  ))
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
+                <div className="bg-[#fef9ec]/60 rounded-xl p-8 text-center text-xs text-[#6b8799] border border-dashed border-[#eae3cf]">
+                  {state.packagingItems.length === 0
+                    ? 'ยังไม่มีรายการสินค้า Consumables — กดปุ่ม "+ เพิ่มสินค้า Consumable ใหม่" ด้านบนเพื่อเริ่มต้น'
+                    : 'ไม่พบรายการที่ค้นหา'}
                 </div>
               );
-            })}
-          </div>
+            }
+            return (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {filteredPkgItems.map((item) => {
+                  const lotStates = sim.packagingLotStates[item.id] || [];
+                  const totalPurchased = lotStates.reduce((s, l) => s + l.initialQty, 0);
+                  const totalUsed = lotStates.reduce((s, l) => s + l.usedQty, 0);
+                  const totalRemaining = lotStates.reduce((s, l) => s + l.remainingQty, 0);
+                  const activeLot = lotStates.find((l) => l.remainingQty > 0) || lotStates[lotStates.length - 1];
+
+                  return (
+                    <div
+                      key={item.id}
+                      className="rounded-2xl p-4 bg-[#fef9ec]/60 border border-[#eae3cf] flex flex-col justify-between gap-3"
+                    >
+                      <div className="space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <h4 className="font-extrabold text-sm text-[#0d3a57] truncate">
+                              {item.name}
+                            </h4>
+                            <span className="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#90d4ec]/30 text-[#0d3a57]">
+                              ตัดอัตโนมัติ {item.usagePerCup} {item.unit} / 1 ชิ้นที่ขาย
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleDeletePackagingItem(item)}
+                            className="p-1.5 rounded-lg text-rose-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer shrink-0"
+                            title="ลบรายการนี้"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        {activeLot ? (
+                          <div className="bg-white rounded-xl p-2.5 border border-[#eae3cf]/80 text-[11px] space-y-1">
+                            <div className="flex justify-between">
+                              <span className="text-[#6b8799]">ราคาต่อหน่วย (ล็อตปัจจุบัน):</span>
+                              <b className="text-[#118cd1]">
+                                {formatBaht(activeLot.unitCost, 2)} / {item.unit}
+                              </b>
+                            </div>
+                            <div className="flex justify-between">
+                              <span className="text-[#6b8799]">คงเหลือพร้อมใช้:</span>
+                              <b className="text-emerald-700">
+                                {totalRemaining.toLocaleString()} {item.unit}
+                              </b>
+                            </div>
+                            <div className="flex justify-between text-[#6b8799]">
+                              <span className="truncate pr-2">แหล่งซื้อ: {activeLot.vendor || '-'}</span>
+                              <span className="shrink-0">มี {lotStates.length} ล็อต</span>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="bg-amber-50 rounded-xl p-2.5 border border-amber-200 text-[11px] text-amber-800 font-semibold">
+                            ยังไม่มีข้อมูลล็อตราคาซื้อ
+                          </div>
+                        )}
+
+                        <div className="text-[11px] text-[#6b8799] flex items-center justify-between">
+                          <span>
+                            ซื้อสะสม <b className="text-[#0d3a57]">{totalPurchased.toLocaleString()}</b> {item.unit}
+                          </span>
+                          <span>
+                            ใช้ไป <b className="text-amber-700">{totalUsed.toLocaleString()}</b> {item.unit}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAddSlotTargetPkg(item);
+                            setPkgItemId(item.id);
+                            setPkgDate(today);
+                            setPkgVendor('');
+                            setPkgQty('');
+                            setPkgTotal('');
+                            setPkgNote('');
+                          }}
+                          className="inline-flex items-center justify-center gap-1.5 bg-[#118cd1]/10 hover:bg-[#118cd1] text-[#118cd1] hover:text-white font-black py-2 px-3 rounded-xl text-xs transition cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" /> Add Slot
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setViewSlotsTargetPkg(item)}
+                          className="inline-flex items-center justify-center gap-1.5 bg-white hover:bg-[#fef9ec] text-[#0d3a57] border border-[#eae3cf] font-black py-2 px-3 rounded-xl text-xs transition cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5 text-[#6b8799]" /> View Slot ({lotStates.length})
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
         </div>
       ) : (
         /* แท็บที่ 2: วัตถุดิบการผลิต (Raw Ingredients) */
@@ -780,6 +684,196 @@ export const FifoInventoryView: React.FC<Props> = ({
           </div>
         </div>
       )}
+
+      {/* Modal Add Slot สำหรับ Consumables */}
+      {addSlotTargetPkg && (
+        <div className="fixed inset-0 bg-[#0d3a57]/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-[#eae3cf]">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-lg font-extrabold text-[#0d3a57]">
+                  Add Slot — {addSlotTargetPkg.name}
+                </h3>
+                <p className="text-xs text-[#6b8799] mt-0.5">
+                  บันทึกล็อตซื้อเข้าใหม่ (คำนวณราคา/{addSlotTargetPkg.unit} อัตโนมัติ)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAddSlotTargetPkg(null)}
+                className="p-1.5 rounded-lg text-[#6b8799] hover:bg-[#fef9ec] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleAddPackagingLot} className="space-y-3.5 mt-4">
+              <div>
+                <label className="block text-xs font-bold text-[#6b8799] mb-1">วันที่ซื้อ *</label>
+                <input
+                  type="date"
+                  value={pkgDate}
+                  onChange={(e) => setPkgDate(e.target.value)}
+                  className="w-full border-2 border-[#eae3cf] rounded-xl px-3 py-2 text-sm font-semibold text-[#0d3a57]"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#6b8799] mb-1">
+                  ชื่อร้านค้า / Vendor *
+                </label>
+                <input
+                  type="text"
+                  placeholder="เช่น ร้าน A, Shopee, Makro"
+                  value={pkgVendor}
+                  onChange={(e) => setPkgVendor(e.target.value)}
+                  className="w-full border-2 border-[#eae3cf] rounded-xl px-3 py-2 text-sm font-semibold text-[#0d3a57]"
+                  required
+                  autoFocus
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-[#6b8799] mb-1">
+                    จำนวนที่ซื้อ ({addSlotTargetPkg.unit}) *
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    min={0.01}
+                    placeholder="เช่น 100"
+                    value={pkgQty}
+                    onChange={(e) => setPkgQty(e.target.value)}
+                    className="w-full border-2 border-[#eae3cf] rounded-xl px-3 py-2 text-sm font-bold text-[#0d3a57]"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-[#6b8799] mb-1">
+                    ราคารวมที่ซื้อ (บาท) *
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    min={0}
+                    placeholder="เช่น 250"
+                    value={pkgTotal}
+                    onChange={(e) => setPkgTotal(e.target.value)}
+                    className="w-full border-2 border-[#eae3cf] rounded-xl px-3 py-2 text-sm font-bold text-[#0d3a57]"
+                    required
+                  />
+                </div>
+              </div>
+              <div className="bg-[#fef9ec] rounded-xl px-3 py-2 border border-[#eae3cf] text-xs flex justify-between items-center">
+                <span className="text-[#6b8799] font-semibold">ราคาต่อ{addSlotTargetPkg.unit}:</span>
+                <b className="text-[#118cd1] text-sm">
+                  {formatBaht(previewPkgUnitCost, 2)} / {addSlotTargetPkg.unit}
+                </b>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setAddSlotTargetPkg(null)}
+                  className="px-4 py-2 rounded-xl font-bold text-sm text-[#6b8799] cursor-pointer"
+                >
+                  ยกเลิก
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl font-bold text-sm bg-[#118cd1] hover:bg-[#0e78b5] text-white cursor-pointer"
+                >
+                  + บันทึกล็อต
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal View Slot Data Table สำหรับ Consumables */}
+      {viewSlotsTargetPkg && (() => {
+        const lots = sim.packagingLotStates[viewSlotsTargetPkg.id] || [];
+        return (
+          <div className="fixed inset-0 bg-[#0d3a57]/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-3xl w-full p-6 shadow-xl border border-[#eae3cf] space-y-4 max-h-[90vh] flex flex-col">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-lg font-extrabold text-[#0d3a57]">
+                    View Slot — {viewSlotsTargetPkg.name}
+                  </h3>
+                  <p className="text-xs text-[#6b8799] mt-0.5">
+                    ประวัติล็อตซื้อเข้าและสถานะคงเหลือ FIFO ทั้งหมด ({lots.length} ล็อต)
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setViewSlotsTargetPkg(null)}
+                  className="p-1.5 rounded-lg text-[#6b8799] hover:bg-[#fef9ec] cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="overflow-auto flex-1 border border-[#eae3cf] rounded-xl">
+                {lots.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-[#6b8799]">
+                    ยังไม่มีล็อตการซื้อสำหรับ {viewSlotsTargetPkg.name}
+                  </div>
+                ) : (
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-[#fef9ec] text-[#6b8799] font-extrabold border-b border-[#eae3cf] sticky top-0">
+                      <tr>
+                        <th className="py-2.5 px-3">Lot</th>
+                        <th className="py-2.5 px-3">วันที่ซื้อ</th>
+                        <th className="py-2.5 px-3">Vendor</th>
+                        <th className="py-2.5 px-3 text-right">ซื้อมา</th>
+                        <th className="py-2.5 px-3 text-right">ราคารวม</th>
+                        <th className="py-2.5 px-3 text-right">ราคา/{viewSlotsTargetPkg.unit}</th>
+                        <th className="py-2.5 px-3 text-right">ใช้ไป</th>
+                        <th className="py-2.5 px-3 text-right">คงเหลือ</th>
+                        <th className="py-2.5 px-3 text-center">จัดการ</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#eae3cf]">
+                      {lots.map((lot, idx) => (
+                        <tr key={lot.lotId} className="hover:bg-[#fef9ec]/40">
+                          <td className="py-2.5 px-3 font-extrabold text-[#0d3a57]">#{idx + 1}</td>
+                          <td className="py-2.5 px-3 text-[#6b8799]">{lot.purchaseDate}</td>
+                          <td className="py-2.5 px-3 font-bold text-[#0d3a57]">{lot.vendor}</td>
+                          <td className="py-2.5 px-3 text-right font-semibold">
+                            {lot.initialQty.toLocaleString()} {viewSlotsTargetPkg.unit}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-semibold">
+                            {formatBaht(lot.totalPrice)}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-extrabold text-[#118cd1]">
+                            {formatBaht(lot.unitCost, 2)}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-bold text-amber-700">
+                            {lot.usedQty.toLocaleString()}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-extrabold text-emerald-700">
+                            {lot.remainingQty.toLocaleString()}
+                          </td>
+                          <td className="py-2.5 px-3 text-center">
+                            <button
+                              type="button"
+                              onClick={() => handleDeletePackagingLot(lot.lotId)}
+                              className="p-1 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
+                              title="ลบล็อตนี้"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Modal เพิ่มชื่อวัตถุดิบใหม่ */}
       {showNewIngModal && (
