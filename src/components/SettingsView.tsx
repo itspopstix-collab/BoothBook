@@ -175,9 +175,9 @@ export const SettingsView: React.FC<Props> = ({
   const ALL_TABS: { key: AppTabKey; label: string }[] = [
     { key: 'pos', label: 'แคชเชียร์ POS' },
     { key: 'events', label: 'ออกบูธ & P&L' },
-    { key: 'warehouse', label: 'คลังวัตถุดิบ' },
     { key: 'recipes', label: 'สูตร&หมวดหมู่' },
     { key: 'price_groups', label: 'Price Group' },
+    { key: 'warehouse', label: 'คลังวัตถุดิบ' },
     { key: 'settings', label: 'ตั้งค่า' },
   ];
   const [newUserName, setNewUserName] = useState('');
