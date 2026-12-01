@@ -4,6 +4,7 @@ import {
   AppTabKey,
   CloudStorageBackend,
   ManagedAppUser,
+  ProductCategory,
   SavedColorPattern,
 } from '../types';
 import { fetchAllPosSalesFromCloud } from '../services/posSync';
@@ -58,6 +59,10 @@ import {
   Upload,
   Palette,
   BookmarkPlus,
+  Tag,
+  Pencil,
+  ChevronUp,
+  ChevronDown,
 } from 'lucide-react';
 
 interface Props {
@@ -86,7 +91,121 @@ export const SettingsView: React.FC<Props> = ({
   cloudBusy,
 }) => {
   // Sub-tab ภายในหน้าตั้งค่า
-  const [settingsSubTab, setSettingsSubTab] = useState<'general' | 'users' | 'theme'>('general');
+  const [settingsSubTab, setSettingsSubTab] = useState<'general' | 'categories' | 'users' | 'theme'>('general');
+
+  // จัดการหมวดหมู่สินค้าหลังบ้าน (Master Categories Table)
+  const categoriesTable = useMemo<ProductCategory[]>(
+    () => [...(state.categories || [])].sort((a, b) => a.sortOrder - b.sortOrder),
+    [state.categories]
+  );
+  const [selectedManageCatId, setSelectedManageCatId] = useState<string>('');
+  const [newManageCatName, setNewManageCatName] = useState('');
+  const [editingCatId, setEditingCatId] = useState<string | null>(null);
+  const [editingCatName, setEditingCatName] = useState('');
+
+  const activeManageCat = useMemo(
+    () =>
+      categoriesTable.find((c) => c.id === selectedManageCatId) ||
+      categoriesTable[0] ||
+      null,
+    [categoriesTable, selectedManageCatId]
+  );
+
+  const handleCreateManageCategory = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newManageCatName.trim();
+    if (!trimmed) return;
+    const dup = categoriesTable.find(
+      (c) => c.name.trim().toLowerCase() === trimmed.toLowerCase()
+    );
+    if (dup) {
+      setSelectedManageCatId(dup.id);
+      setNewManageCatName('');
+      return;
+    }
+    const newCat: ProductCategory = {
+      id: `cat-${Date.now()}`,
+      name: trimmed,
+      sortOrder: categoriesTable.length,
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+    onUpdateState((prev) => ({
+      ...prev,
+      categories: [...(prev.categories || []), newCat],
+    }));
+    setSelectedManageCatId(newCat.id);
+    setNewManageCatName('');
+  };
+
+  const handleRenameManageCategory = (catId: string) => {
+    const trimmed = editingCatName.trim();
+    setEditingCatId(null);
+    setEditingCatName('');
+    if (!trimmed) return;
+    const dup = categoriesTable.some(
+      (c) => c.id !== catId && c.name.trim().toLowerCase() === trimmed.toLowerCase()
+    );
+    if (dup) return;
+    onUpdateState((prev) => ({
+      ...prev,
+      categories: (prev.categories || []).map((c) =>
+        c.id === catId ? { ...c, name: trimmed } : c
+      ),
+      recipes: prev.recipes.map((r) =>
+        r.categoryId === catId ? { ...r, category: trimmed } : r
+      ),
+    }));
+  };
+
+  const handleMoveManageCategory = (catId: string, dir: -1 | 1) => {
+    const idx = categoriesTable.findIndex((c) => c.id === catId);
+    const targetIdx = idx + dir;
+    if (idx === -1 || targetIdx < 0 || targetIdx >= categoriesTable.length) return;
+    const next = [...categoriesTable];
+    const [moved] = next.splice(idx, 1);
+    next.splice(targetIdx, 0, moved);
+    const reordered = next.map((c, i) => ({ ...c, sortOrder: i }));
+    onUpdateState((prev) => ({
+      ...prev,
+      categories: reordered,
+    }));
+  };
+
+  const handleDeleteManageCategory = (catObj: ProductCategory) => {
+    const linkedCount = state.recipes.filter((r) => r.categoryId === catObj.id).length;
+    const msg =
+      linkedCount > 0
+        ? `ต้องการลบหมวดหมู่ "${catObj.name}" ใช่หรือไม่?\n(สินค้า ${linkedCount} รายการจะถูกปลดออกจากหมวดหมู่ แต่สินค้าไม่ถูกลบ)`
+        : `ต้องการลบหมวดหมู่ "${catObj.name}" ใช่หรือไม่?`;
+    if (!window.confirm(msg)) return;
+    onUpdateState((prev) => ({
+      ...prev,
+      categories: (prev.categories || [])
+        .filter((c) => c.id !== catObj.id)
+        .map((c, idx) => ({ ...c, sortOrder: idx })),
+      recipes: prev.recipes.map((r) =>
+        r.categoryId === catObj.id ? { ...r, categoryId: null, category: '' } : r
+      ),
+    }));
+    if (selectedManageCatId === catObj.id) {
+      setSelectedManageCatId('');
+    }
+  };
+
+  const handleAssignRecipeToCategory = (recipeId: string, catObj: ProductCategory | null) => {
+    onUpdateState((prev) => ({
+      ...prev,
+      recipes: prev.recipes.map((r) =>
+        r.id === recipeId
+          ? {
+              ...r,
+              categoryId: catObj ? catObj.id : null,
+              category: catObj ? catObj.name : '',
+            }
+          : r
+      ),
+    }));
+  };
 
   const activeThemeId: AppThemeId =
     (state.settings.themeId as AppThemeId) || getSavedThemeId();
@@ -693,6 +812,18 @@ export const SettingsView: React.FC<Props> = ({
         </button>
         <button
           type="button"
+          onClick={() => setSettingsSubTab('categories')}
+          className={`flex-1 lg:flex-none inline-flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-black transition cursor-pointer text-left ${
+            settingsSubTab === 'categories'
+              ? 'bg-[#118cd1] text-white shadow-sm'
+              : 'text-[#6b8799] hover:bg-[#fef9ec] hover:text-[#0d3a57]'
+          }`}
+        >
+          <Tag className="w-4 h-4 shrink-0" />
+          <span>หมวดหมู่สินค้า ({categoriesTable.length})</span>
+        </button>
+        <button
+          type="button"
           onClick={() => setSettingsSubTab('users')}
           className={`flex-1 lg:flex-none inline-flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-black transition cursor-pointer text-left ${
             settingsSubTab === 'users'
@@ -719,6 +850,255 @@ export const SettingsView: React.FC<Props> = ({
 
       {/* Main Content */}
       <div className="flex-1 w-full min-w-0 space-y-6">
+      {settingsSubTab === 'categories' && (
+        <div className="space-y-6">
+          <div className="bg-white rounded-2xl p-6 shadow-sm border border-[#eae3cf] space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-extrabold text-[#0d3a57] flex items-center gap-2">
+                  <Tag className="w-5 h-5 text-[#118cd1]" />
+                  จัดการหมวดหมู่สินค้า ({categoriesTable.length})
+                </h3>
+                <p className="text-xs text-[#6b8799] mt-0.5">
+                  เพิ่ม แก้ไขชื่อ จัดลำดับ ลบหมวดหมู่ และผูกสินค้าได้โดยตรงจากหลังบ้าน (1 สินค้าผูกได้ 1 หมวดหมู่ แสดงผลบน POS ทันที)
+                </p>
+              </div>
+              <form onSubmit={handleCreateManageCategory} className="flex items-center gap-2 w-full sm:w-auto">
+                <input
+                  type="text"
+                  value={newManageCatName}
+                  onChange={(e) => setNewManageCatName(e.target.value)}
+                  placeholder="ชื่อหมวดหมู่ใหม่..."
+                  className="flex-1 sm:w-48 px-3 py-2 rounded-xl border border-[#eae3cf] bg-[#fef9ec]/50 text-xs font-bold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
+                />
+                <button
+                  type="submit"
+                  className="shrink-0 inline-flex items-center gap-1.5 bg-[#118cd1] hover:bg-[#0e76b2] text-white font-bold px-4 py-2 rounded-xl text-xs shadow-sm transition cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" /> เพิ่มหมวดหมู่
+                </button>
+              </form>
+            </div>
+
+            {categoriesTable.length === 0 ? (
+              <div className="bg-[#fef9ec]/60 rounded-xl p-8 text-center text-xs text-[#6b8799] border border-dashed border-[#eae3cf]">
+                ยังไม่มีหมวดหมู่สินค้า — พิมพ์ชื่อหมวดหมู่ด้านบนแล้วกด &ldquo;+ เพิ่มหมวดหมู่&rdquo; ได้เลย
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                {/* ซ้าย: รายการหมวดหมู่ทั้งหมด */}
+                <div className="lg:col-span-5 space-y-2">
+                  <div className="text-xs font-extrabold text-[#6b8799] px-1">
+                    ลำดับหมวดหมู่บน POS (กดลูกศรเพื่อสลับลำดับ)
+                  </div>
+                  {categoriesTable.map((catObj, idx) => {
+                    const isSelected = activeManageCat?.id === catObj.id;
+                    const count = state.recipes.filter((r) => r.categoryId === catObj.id).length;
+                    const isEditing = editingCatId === catObj.id;
+                    return (
+                      <div
+                        key={catObj.id}
+                        onClick={() => {
+                          if (!isEditing) setSelectedManageCatId(catObj.id);
+                        }}
+                        className={`p-3 rounded-xl border-2 transition cursor-pointer flex items-center justify-between gap-2 ${
+                          isSelected
+                            ? 'border-[#118cd1] bg-[#118cd1]/5 shadow-xs'
+                            : 'border-[#eae3cf] bg-[#fef9ec]/40 hover:border-[#90d4ec]'
+                        }`}
+                      >
+                        <div className="flex-1 min-w-0">
+                          {isEditing ? (
+                            <div
+                              className="flex items-center gap-1.5"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <input
+                                type="text"
+                                autoFocus
+                                value={editingCatName}
+                                onChange={(e) => setEditingCatName(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') handleRenameManageCategory(catObj.id);
+                                  if (e.key === 'Escape') {
+                                    setEditingCatId(null);
+                                    setEditingCatName('');
+                                  }
+                                }}
+                                className="flex-1 min-w-0 px-2.5 py-1 rounded-lg border border-[#118cd1] bg-white text-xs font-bold text-[#0d3a57] focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleRenameManageCategory(catObj.id)}
+                                className="p-1.5 rounded-lg bg-[#118cd1] text-white hover:bg-[#0e76b2] cursor-pointer"
+                                title="บันทึกชื่อใหม่"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingCatId(null);
+                                  setEditingCatName('');
+                                }}
+                                className="p-1.5 rounded-lg bg-slate-100 text-[#6b8799] hover:bg-slate-200 cursor-pointer"
+                                title="ยกเลิก"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <div>
+                              <div className="font-extrabold text-sm text-[#0d3a57] truncate">
+                                {catObj.name}
+                              </div>
+                              <div className="text-[11px] text-[#6b8799]">
+                                {count} สินค้า
+                              </div>
+                            </div>
+                          )}
+                        </div>
+
+                        {!isEditing && (
+                          <div
+                            className="flex items-center gap-0.5 shrink-0"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => handleMoveManageCategory(catObj.id, -1)}
+                              className="p-1 rounded-lg text-[#6b8799] hover:bg-white hover:text-[#0d3a57] disabled:opacity-25 cursor-pointer"
+                              title="เลื่อนขึ้น"
+                            >
+                              <ChevronUp className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === categoriesTable.length - 1}
+                              onClick={() => handleMoveManageCategory(catObj.id, 1)}
+                              className="p-1 rounded-lg text-[#6b8799] hover:bg-white hover:text-[#0d3a57] disabled:opacity-25 cursor-pointer"
+                              title="เลื่อนลง"
+                            >
+                              <ChevronDown className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingCatId(catObj.id);
+                                setEditingCatName(catObj.name);
+                              }}
+                              className="p-1.5 rounded-lg text-[#118cd1] hover:bg-white cursor-pointer"
+                              title="แก้ไขชื่อหมวดหมู่"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteManageCategory(catObj)}
+                              className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
+                              title="ลบหมวดหมู่"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* ขวา: สินค้าในหมวดหมู่ที่เลือก + ผูก/ย้ายสินค้า */}
+                {activeManageCat && (
+                  <div className="lg:col-span-7 space-y-4">
+                    <div className="rounded-2xl p-4 border border-[#eae3cf] bg-[#fef9ec]/40 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="font-extrabold text-sm text-[#0d3a57]">
+                          สินค้าในหมวด &ldquo;{activeManageCat.name}&rdquo; (
+                          {state.recipes.filter((r) => r.categoryId === activeManageCat.id).length})
+                        </h4>
+                      </div>
+
+                      {state.recipes.filter((r) => r.categoryId === activeManageCat.id).length ===
+                      0 ? (
+                        <div className="text-xs text-[#6b8799] py-4 text-center border border-dashed border-[#eae3cf] rounded-xl bg-white/60">
+                          ยังไม่มีสินค้าในหมวดนี้ — กดเลือกสินค้าด้านล่างเพื่อเพิ่มเข้าหมวดได้เลย
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap gap-2">
+                          {state.recipes
+                            .filter((r) => r.categoryId === activeManageCat.id)
+                            .map((r) => (
+                              <div
+                                key={r.id}
+                                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-[#eae3cf] text-xs font-bold text-[#0d3a57] shadow-2xs"
+                              >
+                                <span>{r.name}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleAssignRecipeToCategory(r.id, null)}
+                                  className="text-[#6b8799] hover:text-rose-500 cursor-pointer"
+                                  title="นำออกจากหมวดนี้"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="rounded-2xl p-4 border border-[#eae3cf] bg-white space-y-3">
+                      <div>
+                        <h4 className="font-extrabold text-xs text-[#0d3a57]">
+                          เพิ่มหรือย้ายสินค้าเข้าหมวด &ldquo;{activeManageCat.name}&rdquo;
+                        </h4>
+                        <p className="text-[11px] text-[#6b8799]">
+                          แตะสินค้าเพื่อย้ายมาอยู่หมวดนี้ทันที (1 สินค้าผูกได้ 1 หมวดหมู่)
+                        </p>
+                      </div>
+
+                      {state.recipes.filter((r) => r.categoryId !== activeManageCat.id).length ===
+                      0 ? (
+                        <div className="text-xs text-[#6b8799] py-3 text-center">
+                          สินค้าทั้งหมดอยู่ในหมวดนี้แล้ว
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap gap-2 max-h-60 overflow-y-auto pr-1">
+                          {state.recipes
+                            .filter((r) => r.categoryId !== activeManageCat.id)
+                            .map((r) => {
+                              const currentCat = categoriesTable.find(
+                                (c) => c.id === r.categoryId
+                              );
+                              return (
+                                <button
+                                  key={r.id}
+                                  type="button"
+                                  onClick={() => handleAssignRecipeToCategory(r.id, activeManageCat)}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#eae3cf] bg-[#fef9ec]/60 hover:border-[#118cd1] hover:bg-[#118cd1]/5 text-xs font-bold text-[#0d3a57] transition cursor-pointer"
+                                >
+                                  <Plus className="w-3.5 h-3.5 text-[#118cd1]" />
+                                  <span>{r.name}</span>
+                                  {currentCat && (
+                                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-white border border-[#eae3cf] text-[#6b8799]">
+                                      {currentCat.name}
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {settingsSubTab === 'theme' && (
         <div className="space-y-6">
           {/* ส่วนที่ 1: ปรับแต่ง Palette 4 สีหลักแบบอิสระ */}
