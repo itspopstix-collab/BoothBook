@@ -101,7 +101,6 @@ export const RecipeCostView: React.FC<Props> = ({
   const [activeSubTab, setActiveSubTab] = useState<'recipes' | 'ingredients'>('recipes');
   const effectiveSubTab = sectionMode === 'both' ? activeSubTab : sectionMode;
   const [ingSearch, setIngSearch] = useState('');
-  const [ingCatFilter, setIngCatFilter] = useState<string>('ทั้งหมด');
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>('ทั้งหมด');
   const [customPriceModeByRecipe, setCustomPriceModeByRecipe] = useState<Record<string, boolean>>({});
   const [showAddPriceCatForm, setShowAddPriceCatForm] = useState(false);
@@ -582,18 +581,11 @@ export const RecipeCostView: React.FC<Props> = ({
     .filter((l) => l.ingredientId === addIngId)
     .sort((a, b) => a.purchaseDate.localeCompare(b.purchaseDate) || a.id.localeCompare(b.id));
 
-  const ingredientCategories = [
-    'ทั้งหมด',
-    ...Array.from(new Set(state.ingredients.map((i) => i.category).filter(Boolean))),
-  ];
-
   const filteredIngredients = state.ingredients.filter((ing) => {
-    const matchCat = ingCatFilter === 'ทั้งหมด' || ing.category === ingCatFilter;
-    const matchSearch =
+    return (
       !ingSearch.trim() ||
-      ing.name.toLowerCase().includes(ingSearch.trim().toLowerCase()) ||
-      (ing.category || '').toLowerCase().includes(ingSearch.trim().toLowerCase());
-    return matchCat && matchSearch;
+      ing.name.toLowerCase().includes(ingSearch.trim().toLowerCase())
+    );
   });
 
   const handleDeleteIngredient = (ingId: string, ingName: string) => {
@@ -793,22 +785,6 @@ export const RecipeCostView: React.FC<Props> = ({
                 className="w-full pl-9 pr-3 py-2 rounded-xl border border-[#eae3cf] bg-[#fef9ec]/40 text-xs font-semibold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
               />
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              {ingredientCategories.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setIngCatFilter(cat)}
-                  className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition cursor-pointer ${
-                    ingCatFilter === cat
-                      ? 'bg-[#0d3a57] text-white'
-                      : 'bg-[#fef9ec] text-[#6b8799] border border-[#eae3cf] hover:text-[#0d3a57]'
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
           </div>
 
           {/* รายการวัตถุดิบ */}
@@ -837,12 +813,7 @@ export const RecipeCostView: React.FC<Props> = ({
                   >
                     <div className="space-y-2">
                       <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <span className="inline-block px-2 py-0.5 rounded-md text-[10px] font-black bg-white border border-[#eae3cf] text-[#6b8799] mb-1">
-                            {ing.category || 'วัตถุดิบ'}
-                          </span>
-                          <h3 className="font-extrabold text-sm text-[#0d3a57]">{ing.name}</h3>
-                        </div>
+                        <h3 className="font-extrabold text-sm text-[#0d3a57]">{ing.name}</h3>
                         <button
                           type="button"
                           onClick={() => handleDeleteIngredient(ing.id, ing.name)}
@@ -2289,21 +2260,6 @@ export const RecipeCostView: React.FC<Props> = ({
                   className="w-full border-2 border-[#eae3cf] rounded-xl px-3 py-2 text-sm font-semibold"
                   required
                 />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-[#6b8799] mb-1">หมวดหมู่</label>
-                <select
-                  value={newIngCat}
-                  onChange={(e) => setNewIngCat(e.target.value as Ingredient['category'])}
-                  className="w-full border-2 border-[#eae3cf] rounded-xl px-3 py-2 text-sm font-semibold"
-                >
-                  <option value="flavoring">วัตถุดิบหลัก</option>
-                  <option value="dairy">วัตถุดิบสด / แช่เย็น</option>
-                  <option value="base">วัตถุดิบแห้ง / ส่วนผสม</option>
-                  <option value="topping">ส่วนเสริม / ตกแต่ง</option>
-                  <option value="beverage">เครื่องดื่ม / อื่นๆ</option>
-                </select>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
