@@ -409,6 +409,10 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
       let seq = 0;
       let allSynced = true;
       let latestPending = 0;
+      // บันทึก Snapshot ของ Consumables ที่ติ๊กเปิดหักสต็อกอัตโนมัติ ณ วินาทีที่ขายบิลนี้
+      const activeDeductedPkgIds = (state.packagingItems || [])
+        .filter((p) => p.autoDeductOnSale !== false && p.usagePerCup > 0)
+        .map((p) => p.id);
       for (const item of cart) {
         for (let q = 0; q < item.qty; q++) {
           const saleRow: PosSaleRow = {
@@ -425,6 +429,7 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
             payment: payMethod === 'qr' ? 'QR' : 'Cash',
             amount: item.unitPrice,
             discountAmount: 0,
+            deductedPackagingIds: activeDeductedPkgIds,
           };
 
           onRecordSale(saleRow, activeEvent.id);

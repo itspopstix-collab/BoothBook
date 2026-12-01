@@ -152,6 +152,7 @@ export interface PosSaleRow {
   promotion?: string;
   discountAmount: number;
   amount: number; // ยอดสุทธิต่อถ้วย (บาท)
+  deductedPackagingIds?: string[]; // Snapshot ของ Consumable IDs ที่ติ๊กหักสต็อกอัตโนมัติ ณ ตอนขายบิลนี้
 }
 
 export interface EventPackagingLotAllocation {

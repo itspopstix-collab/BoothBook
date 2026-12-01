@@ -660,15 +660,27 @@ function computeSingleEventFifo(
 
   const grossRevenue = netRevenue + totalDiscount;
 
-  // 1. คำนวณและตัดสต็อกแพ็กเกจจิ้งตามล็อตที่ผู้ใช้เลือก (รองรับการเลือกมากกว่า 1 ล็อต/Vendor ในบูธเดียว)
+  // 1. คำนวณและตัดสต็อกแพ็กเกจจิ้งตามล็อตที่ผู้ใช้เลือก (หักเฉพาะบิลที่ขายในช่วงที่ติ๊กเปิดอยู่เท่านั้น)
   const packagingUsages: PackagingEventUsage[] = [];
   for (const item of state.packagingItems) {
-    let applicableCups = totalCupsSold;
-    if (item.applyToType === 'gelato') applicableCups = gelatoCups;
-    if (item.applyToType === 'affogato') applicableCups = affogatoCups;
+    let applicableCups = 0;
+    for (const row of sales) {
+      const isAffogato = String(row.type).toLowerCase() === 'affogato';
+      if (item.applyToType === 'gelato' && isAffogato) continue;
+      if (item.applyToType === 'affogato' && !isAffogato) continue;
 
-    const autoDeduct = item.autoDeductOnSale !== false;
-    const posQuantityNeeded = autoDeduct ? applicableCups * item.usagePerCup : 0;
+      if (Array.isArray(row.deductedPackagingIds)) {
+        // บิลที่มี Snapshot ณ ตอนขาย: หักเฉพาะรายการที่ติ๊กเปิดอยู่ตอนขายบิลนี้เท่านั้น (ไม่ย้อนหลัง)
+        if (row.deductedPackagingIds.includes(item.id)) {
+          applicableCups += 1;
+        }
+      } else if (item.usagePerCup > 0) {
+        // บิลเก่าก่อนมีฟีเจอร์นี้: คงยอดเดิมไว้ ไม่เปลี่ยนย้อนหลังเวลาสลับ Checkbox
+        applicableCups += 1;
+      }
+    }
+
+    const posQuantityNeeded = applicableCups * item.usagePerCup;
     const extraQuantityNeeded = Math.max(0, Number(ev.extraPackagingUsage?.[item.id]) || 0);
     const totalQuantityNeeded = posQuantityNeeded + extraQuantityNeeded;
 
