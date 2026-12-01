@@ -757,7 +757,7 @@ export const RecipeCostView: React.FC<Props> = ({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-extrabold text-[#0d3a57] flex items-center gap-2">
-                <Scale className="w-5 h-5 text-emerald-600" />
+                <Scale className="w-5 h-5 text-[#118cd1]" />
                 คลังวัตถุดิบทั้งหมด (สำหรับดึงไปกรอกในสูตร)
               </h2>
               <p className="text-xs text-[#6b8799] mt-0.5">
@@ -767,7 +767,7 @@ export const RecipeCostView: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setShowQuickNewIngModal(true)}
-              className="shrink-0 inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2.5 rounded-xl text-xs shadow-sm transition cursor-pointer"
+              className="shrink-0 inline-flex items-center gap-1.5 bg-[#118cd1] hover:bg-[#0e78b5] text-white font-bold px-4 py-2.5 rounded-xl text-xs shadow-sm transition cursor-pointer"
             >
               <Plus className="w-4 h-4" /> เพิ่มวัตถุดิบใหม่เข้าระบบ
             </button>

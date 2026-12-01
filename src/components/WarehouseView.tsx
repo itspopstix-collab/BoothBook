@@ -22,7 +22,7 @@ export const WarehouseView: React.FC<Props> = ({ state, sim, onUpdateState }) =>
           onClick={() => setSubTab('ingredients')}
           className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black transition cursor-pointer ${
             subTab === 'ingredients'
-              ? 'bg-emerald-600 text-white shadow-sm'
+              ? 'bg-[#118cd1] text-white shadow-sm'
               : 'text-[#6b8799] hover:bg-[#fef9ec] hover:text-[#0d3a57]'
           }`}
         >
