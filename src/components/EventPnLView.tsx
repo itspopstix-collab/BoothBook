@@ -1883,34 +1883,6 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                           </div>
                         </div>
 
-                        {/* ช่องกรอกจำนวนที่ใช้เพิ่มในบูธนี้ เช่น ของแถม/ถุงหิ้ว / ลูกค้าขอเพิ่ม / ของเสีย */}
-                        <div className="flex flex-wrap items-center justify-between gap-2 bg-white/80 px-3 py-1.5 rounded-lg border border-dashed border-[#eae3cf] text-xs">
-                          <span className="text-[#6b8799] font-semibold">
-                            + บวกใช้เพิ่มในบูธนี้ (เช่น ของแถม/ถุงหิ้ว / ขอเพิ่ม / เสีย):
-                          </span>
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              type="number"
-                              min="0"
-                              step="1"
-                              value={
-                                selectedEvent.extraPackagingUsage?.[u.itemId] !== undefined
-                                  ? selectedEvent.extraPackagingUsage[u.itemId]
-                                  : ''
-                              }
-                              placeholder="0"
-                              onChange={(e) =>
-                                handleSetExtraPackagingUsage(
-                                  u.itemId,
-                                  e.target.value === '' ? 0 : parseFloat(e.target.value)
-                                )
-                              }
-                              className="w-20 text-right font-bold bg-white border border-[#eae3cf] focus:border-[#118cd1] focus:outline-none rounded-md px-2 py-1 text-[#0d3a57]"
-                            />
-                            <span className="font-semibold text-[#6b8799]">{u.unit}</span>
-                          </div>
-                        </div>
-
                         {/* รายการเลือกล็อตที่สั่งซื้อมาใช้ (เลือกได้มากกว่า 1 เจ้าในบูธเดียว) */}
                         {itemLots.length === 0 ? (
                           <div className="text-xs bg-amber-50 text-amber-900 px-3 py-2 rounded-lg border border-amber-200 flex flex-wrap items-center justify-between gap-2">
