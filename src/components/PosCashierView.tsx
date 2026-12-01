@@ -260,26 +260,37 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
     }
 
     const requiredCount = Math.max(1, activeSellingOption.itemsPerUnit || 1);
-    const nextPicks = [
-      ...draftPicks,
-      {
-        id: prod.id,
-        name: prod.name,
-        category: prod.category,
-        price: prod.price,
-        priceCategoryId: prod.priceCategoryId,
-      },
-    ];
-
-    if (nextPicks.length < requiredCount) {
-      setDraftPicks(nextPicks);
+    const existingIdx = draftPicks.findIndex((p) => p.id === prod.id);
+    if (existingIdx !== -1) {
+      // แตะซ้ำที่รายการที่เลือกอยู่ -> ยกเลิกการเลือกรายการนั้น
+      setDraftPicks((prev) => prev.filter((_, i) => i !== existingIdx));
       return;
     }
 
-    // จิ้มครบจำนวนแล้ว -> รวมลงตะกร้าพร้อมคำนวณราคาตามสูตรของตัวเลือก
-    const unitPrice = computeOptionPrice(activeSellingOption, nextPicks);
-    const combinedName = nextPicks.map((p) => p.name).join(' + ');
-    const combinedKey = `${activeSellingOption.id}::${nextPicks.map((p) => p.id).join('+')}`;
+    const pickedObj = {
+      id: prod.id,
+      name: prod.name,
+      category: prod.category,
+      price: prod.price,
+      priceCategoryId: prod.priceCategoryId,
+    };
+
+    if (draftPicks.length < requiredCount) {
+      setDraftPicks((prev) => [...prev, pickedObj]);
+    } else {
+      // ถ้าเลือกครบจำนวนแล้ว แตะรายการใหม่จะสลับแทนรายการล่าสุด
+      setDraftPicks((prev) => [...prev.slice(0, requiredCount - 1), pickedObj]);
+    }
+  };
+
+  const handleConfirmDraftPicks = () => {
+    if (!activeSellingOption || draftPicks.length === 0) return;
+    const requiredCount = Math.max(1, activeSellingOption.itemsPerUnit || 1);
+    if (draftPicks.length < requiredCount) return;
+
+    const unitPrice = computeOptionPrice(activeSellingOption, draftPicks);
+    const combinedName = draftPicks.map((p) => p.name).join(' + ');
+    const combinedKey = `${activeSellingOption.id}::${draftPicks.map((p) => p.id).join('+')}`;
 
     setCart((prev) => {
       const existing = prev.find((c) => c.productId === combinedKey);
@@ -292,15 +303,15 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
           id: `cart-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           productId: combinedKey,
           name: combinedName,
-          category: nextPicks[0]?.category || '',
+          category: draftPicks[0]?.category || '',
           unitPrice,
           qty: 1,
           optionLabel: activeSellingOption.name,
-          flavorsPerCup: nextPicks.length,
-          flavor1: nextPicks[0]?.name || combinedName,
-          flavor2: nextPicks[1]?.name || '',
-          category1: nextPicks[0]?.category || '',
-          category2: nextPicks[1]?.category || '',
+          flavorsPerCup: draftPicks.length,
+          flavor1: draftPicks[0]?.name || combinedName,
+          flavor2: draftPicks[1]?.name || '',
+          category1: draftPicks[0]?.category || '',
+          category2: draftPicks[1]?.category || '',
         },
       ];
     });
@@ -547,99 +558,6 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
                   );
                 })}
               </div>
-
-              {/* Preview + ช่องกรอกราคาที่จะขาย (สำหรับตัวเลือก "ระบุราคาขายเองเลย") */}
-              {activeSellingOption && activeSellingOption.pricingMode === 'fixed_price' && (
-                customPricePreviewProd ? (
-                  <form
-                    onSubmit={handleConfirmCustomPricePreview}
-                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#118cd1]/10 border border-[#118cd1]/30"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      {customPricePreviewProd.image && (
-                        <img
-                          src={customPricePreviewProd.image}
-                          alt={customPricePreviewProd.name}
-                          className="w-8 h-8 rounded-lg object-cover shrink-0 border border-white"
-                        />
-                      )}
-                      <div className="min-w-0">
-                        <div className="text-xs font-extrabold text-[#0d3a57] truncate">
-                          {customPricePreviewProd.name}
-                        </div>
-                        <div className="text-[10px] font-bold text-[#6b8799]">
-                          ราคาปกติ {formatBaht(customPricePreviewProd.price, 0)} · กรอกราคาที่จะขาย
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <div className="relative">
-                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-black text-[#6b8799]">
-                          ฿
-                        </span>
-                        <input
-                          type="number"
-                          min={0}
-                          step="any"
-                          required
-                          autoFocus
-                          placeholder="ราคาขาย"
-                          value={customPriceInput}
-                          onChange={(e) => setCustomPriceInput(e.target.value)}
-                          className="w-24 pl-6 pr-2 py-1.5 rounded-lg border-2 border-[#118cd1] bg-white text-xs font-black text-[#0d3a57] focus:outline-none"
-                        />
-                      </div>
-                      <button
-                        type="submit"
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#118cd1] hover:bg-[#0e76b2] text-white text-xs font-extrabold cursor-pointer shadow-2xs"
-                      >
-                        <Plus className="w-3.5 h-3.5" /> เพิ่มเข้าบิล
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCustomPricePreviewProd(null);
-                          setCustomPriceInput('');
-                        }}
-                        className="p-1.5 rounded-lg text-[#6b8799] hover:text-rose-500 hover:bg-white cursor-pointer"
-                        title="ยกเลิก"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </form>
-                ) : (
-                  <div className="px-2.5 py-1.5 rounded-lg bg-[#fef9ec]/80 text-[11px] font-bold text-[#6b8799]">
-                    แตะเลือกสินค้า 1 รายการด้านล่างเพื่อกรอกราคาที่จะขายก่อนเพิ่มเข้าบิล
-                  </div>
-                )
-              )}
-
-              {/* แถบแสดงความคืบหน้าเมื่อกำลังจิ้มหลายรส/หลายชิ้น */}
-              {activeSellingOption &&
-                activeSellingOption.pricingMode !== 'fixed_price' &&
-                activeSellingOption.itemsPerUnit >= 2 && (
-                <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#118cd1]/10 text-[11px]">
-                  <div className="font-bold text-[#0d3a57]">
-                    กำลังเลือก <span className="text-[#118cd1] font-black">{activeSellingOption.name}</span>{' '}
-                    ({draftPicks.length}/{activeSellingOption.itemsPerUnit})
-                    {draftPicks.length > 0 && (
-                      <span className="ml-1 text-[#118cd1]">
-                        : {draftPicks.map((p) => p.name).join(' + ')}
-                      </span>
-                    )}
-                  </div>
-                  {draftPicks.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setDraftPicks([])}
-                      className="inline-flex items-center gap-0.5 font-bold text-rose-500 hover:underline cursor-pointer"
-                    >
-                      <X className="w-3 h-3" /> ล้าง
-                    </button>
-                  )}
-                </div>
-              )}
             </div>
           )}
 
@@ -677,8 +595,10 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                     {catProducts.map((prod) => {
                       const inCart = cart.find((c) => !c.optionLabel && c.productId === prod.id);
-                      const draftCount = draftPicks.filter((d) => d.id === prod.id).length;
+                      const draftOrderNum = draftPicks.findIndex((d) => d.id === prod.id) + 1;
                       const isPreviewSelected = customPricePreviewProd?.id === prod.id;
+                      const isHalfMode = activeSellingOption?.pricingMode === 'half_sum';
+                      const displayPrice = isHalfMode ? getHalfPriceForProduct(prod) : prod.price;
                       const allowed =
                         !hasSellingOptions ||
                         selectedOptionKey === '__normal__' ||
@@ -690,27 +610,27 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
                           type="button"
                           disabled={!allowed}
                           onClick={() => handleAddProduct(prod)}
-                          className={`relative text-left p-3 rounded-2xl border transition-all duration-150 flex flex-col justify-between ${
+                          className={`relative text-left p-3 rounded-2xl border-2 transition-all duration-150 flex flex-col justify-between ${
                             !allowed
                               ? 'border-[#eae3cf] bg-white opacity-35 cursor-not-allowed'
-                              : isPreviewSelected || draftCount > 0
-                                ? 'border-[#118cd1] bg-[#118cd1]/10 ring-2 ring-[#118cd1] shadow-sm cursor-pointer active:scale-95'
+                              : isPreviewSelected || draftOrderNum > 0
+                                ? 'border-[#118cd1] bg-white shadow-sm cursor-pointer active:scale-95'
                                 : inCart
-                                  ? 'border-[#118cd1] bg-[#118cd1]/5 ring-2 ring-[#118cd1] shadow-sm cursor-pointer active:scale-95'
+                                  ? 'border-[#118cd1] bg-[#118cd1]/5 shadow-sm cursor-pointer active:scale-95'
                                   : 'border-[#eae3cf] bg-white hover:border-[#118cd1]/50 shadow-sm cursor-pointer active:scale-95'
                           }`}
                         >
                           {isPreviewSelected ? (
-                            <span className="absolute top-2 right-2 px-2 h-6 rounded-full bg-amber-500 text-white text-[10px] font-black flex items-center justify-center shadow">
-                              เลือกอยู่
+                            <span className="absolute top-3 left-3 z-10 w-7 h-7 rounded-full bg-[#118cd1] text-white text-xs font-black flex items-center justify-center shadow">
+                              1
                             </span>
-                          ) : draftCount > 0 ? (
-                            <span className="absolute top-2 right-2 min-w-6 h-6 px-1.5 rounded-full bg-amber-500 text-white text-xs font-black flex items-center justify-center shadow">
-                              +{draftCount}
+                          ) : draftOrderNum > 0 ? (
+                            <span className="absolute top-3 left-3 z-10 w-7 h-7 rounded-full bg-[#118cd1] text-white text-xs font-black flex items-center justify-center shadow">
+                              {draftOrderNum}
                             </span>
                           ) : (
                             inCart && (
-                              <span className="absolute top-2 right-2 min-w-6 h-6 px-1.5 rounded-full bg-[#118cd1] text-white text-xs font-black flex items-center justify-center shadow">
+                              <span className="absolute top-2 right-2 z-10 min-w-6 h-6 px-1.5 rounded-full bg-[#118cd1] text-white text-xs font-black flex items-center justify-center shadow">
                                 {inCart.qty}
                               </span>
                             )
@@ -729,17 +649,25 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
                             </div>
                           )}
 
-                          <div className="space-y-1">
+                          <div className="space-y-1.5">
                             <div className="font-bold text-sm text-[#0d3a57] line-clamp-2 leading-tight">
                               {prod.name}
                             </div>
-                            <div className="flex items-center justify-between pt-1">
-                              <span className="text-sm font-black text-[#118cd1]">
-                                {formatBaht(prod.price, 0)}
-                              </span>
-                              <span className="text-[10px] font-bold text-[#6b8799]">
-                                / {prod.unitLabel}
-                              </span>
+                            <div className="flex items-center justify-between pt-0.5">
+                              {isHalfMode ? (
+                                <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#90d4ec]/70 text-xs font-black text-[#0d3a57]">
+                                  {formatBaht(displayPrice, 0)}
+                                </span>
+                              ) : (
+                                <>
+                                  <span className="text-sm font-black text-[#118cd1]">
+                                    {formatBaht(displayPrice, 0)}
+                                  </span>
+                                  <span className="text-[10px] font-bold text-[#6b8799]">
+                                    / {prod.unitLabel}
+                                  </span>
+                                </>
+                              )}
                             </div>
                           </div>
                         </button>
@@ -750,6 +678,97 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
               );
             })
           )}
+
+          {/* แถบ Preview ลอยด้านล่าง (Floating Add Bar) สำหรับตัวเลือกการขาย */}
+          {activeSellingOption &&
+            activeSellingOption.pricingMode !== 'fixed_price' &&
+            draftPicks.length > 0 && (() => {
+              const requiredCount = Math.max(1, activeSellingOption.itemsPerUnit || 1);
+              const isComplete = draftPicks.length >= requiredCount;
+              const previewPrice = computeOptionPrice(activeSellingOption, draftPicks);
+              return (
+                <div className="sticky bottom-3 z-20 bg-white/95 backdrop-blur-md rounded-2xl px-4 py-3 shadow-lg border border-[#eae3cf] flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex items-center gap-2 text-xs sm:text-sm">
+                    <span className="font-black text-[#0d3a57] truncate">
+                      {draftPicks.map((p) => p.name).join(' + ')}
+                    </span>
+                    <span className="shrink-0 font-bold text-[#6b8799]">
+                      · {draftPicks.length}/{requiredCount}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setDraftPicks([])}
+                      className="p-2 rounded-xl text-[#6b8799] hover:text-rose-500 hover:bg-rose-50 transition cursor-pointer"
+                      title="ล้างที่เลือก"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!isComplete}
+                      onClick={handleConfirmDraftPicks}
+                      className="px-5 py-2.5 rounded-xl bg-[#118cd1] hover:bg-[#0e76b2] disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-black shadow-sm transition cursor-pointer active:scale-95"
+                    >
+                      Add {formatBaht(previewPrice, 0)}
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+
+          {/* แถบ Preview ลอยด้านล่างพร้อมช่องกรอกราคา (สำหรับตัวเลือก "ระบุราคาขายเองเลย") */}
+          {activeSellingOption &&
+            activeSellingOption.pricingMode === 'fixed_price' &&
+            customPricePreviewProd && (
+              <form
+                onSubmit={handleConfirmCustomPricePreview}
+                className="sticky bottom-3 z-20 bg-white/95 backdrop-blur-md rounded-2xl px-4 py-3 shadow-lg border border-[#eae3cf] flex flex-wrap items-center justify-between gap-3"
+              >
+                <div className="min-w-0 flex items-center gap-2 text-xs sm:text-sm">
+                  <span className="font-black text-[#0d3a57] truncate">
+                    {customPricePreviewProd.name}
+                  </span>
+                  <span className="shrink-0 font-bold text-[#6b8799]">· 1/1</span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-black text-[#6b8799]">
+                      ฿
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      step="any"
+                      required
+                      autoFocus
+                      placeholder="ราคาขาย"
+                      value={customPriceInput}
+                      onChange={(e) => setCustomPriceInput(e.target.value)}
+                      className="w-28 pl-7 pr-2.5 py-2 rounded-xl border-2 border-[#118cd1] bg-white text-sm font-black text-[#0d3a57] focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomPricePreviewProd(null);
+                      setCustomPriceInput('');
+                    }}
+                    className="p-2 rounded-xl text-[#6b8799] hover:text-rose-500 hover:bg-rose-50 transition cursor-pointer"
+                    title="ยกเลิก"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-5 py-2.5 rounded-xl bg-[#118cd1] hover:bg-[#0e76b2] text-white text-sm font-black shadow-sm transition cursor-pointer active:scale-95"
+                  >
+                    Add {formatBaht(parseFloat(customPriceInput) || 0, 0)}
+                  </button>
+                </div>
+              </form>
+            )}
         </div>
 
         {/* ขวา: ตะกร้าและคิดเงิน (4 คอลัมน์) */}
