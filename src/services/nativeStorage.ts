@@ -14,13 +14,86 @@ export function isNativeApp(): boolean {
   }
 }
 
+export function isOpfsSupported(): boolean {
+  try {
+    return (
+      typeof navigator !== 'undefined' &&
+      'storage' in navigator &&
+      typeof navigator.storage?.getDirectory === 'function'
+    );
+  } catch {
+    return false;
+  }
+}
+
+let persistRequested = false;
+
+/**
+ * ขอสิทธิ์ Persistent Storage จากเบราว์เซอร์ (iPadOS Safari / Chrome)
+ * เพื่อป้องกันไม่ให้ระบบลบข้อมูล OPFS / IndexedDB / Local Storage เมื่อพื้นที่เครื่องเหลือน้อย
+ */
+export async function requestPersistentStorage(): Promise<boolean> {
+  if (isNativeApp()) return true;
+  try {
+    if (typeof navigator === 'undefined' || !navigator.storage?.persist) return false;
+    const already = navigator.storage.persisted ? await navigator.storage.persisted() : false;
+    if (already) return true;
+    return await navigator.storage.persist();
+  } catch {
+    return false;
+  }
+}
+
 export function getStorageEngineLabel(): string {
   if (isNativeApp()) {
     const platform = Capacitor.getPlatform();
     if (platform === 'ios') return 'iOS Native Storage (ไม่หายแม้เครื่องเต็ม)';
     return 'Native Device Storage';
   }
+  if (isOpfsSupported()) {
+    return 'OPFS + Local Storage (ไม่ใช้ Cache)';
+  }
   return 'IndexedDB + Local Storage';
+}
+
+/* ---------- OPFS (Origin Private File System) helpers for iPadOS / Web PWA ---------- */
+
+async function opfsSet(key: string, value: string): Promise<boolean> {
+  if (!isOpfsSupported()) return false;
+  try {
+    const root = await navigator.storage.getDirectory();
+    const fileHandle = await root.getFileHandle(toFileName(key), { create: true });
+    if (typeof fileHandle.createWritable !== 'function') return false;
+    const writable = await fileHandle.createWritable();
+    await writable.write(value);
+    await writable.close();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function opfsGet(key: string): Promise<string | null> {
+  if (!isOpfsSupported()) return null;
+  try {
+    const root = await navigator.storage.getDirectory();
+    const fileHandle = await root.getFileHandle(toFileName(key));
+    const file = await fileHandle.getFile();
+    const text = await file.text();
+    return text || null;
+  } catch {
+    return null;
+  }
+}
+
+async function opfsRemove(key: string): Promise<void> {
+  if (!isOpfsSupported()) return;
+  try {
+    const root = await navigator.storage.getDirectory();
+    await root.removeEntry(toFileName(key));
+  } catch {
+    // ignore if file does not exist
+  }
 }
 
 /* ---------- IndexedDB helpers (Web / PWA) ---------- */
@@ -94,18 +167,28 @@ async function idbRemove(key: string): Promise<void> {
 const toFileName = (key: string) => `boothbook_${key.replace(/[^a-z0-9_-]/gi, '_')}.json`;
 
 /**
- * บันทึก JSON ลงพื้นที่ถาวรของอุปกรณ์:
- * - บน iOS App Store (Capacitor): เขียนตรงลง Directory.Data (Library/Application Support) ซึ่ง iOS ห้ามลบเด็ดขาดตราบใดที่ไม่ลบแอป
- * - บน Web / PWA: เขียนคู่ทั้ง IndexedDB + localStorage
+ * บันทึก JSON ลงพื้นที่ถาวรของอุปกรณ์ (ไม่ใช้ Browser Cache):
+ * - บน iOS App Store (Capacitor): เขียนตรงลง Directory.Data (Library/Application Support)
+ * - บน iPad / Web PWA: เขียนลง Local Storage + OPFS (ไฟล์จริงในพื้นที่แอป) + IndexedDB สำรอง
  */
 export async function persistJson<T>(key: string, value: T): Promise<void> {
   const serialized = JSON.stringify(value);
 
+  if (!persistRequested) {
+    persistRequested = true;
+    void requestPersistentStorage();
+  }
+
   // Mirror ใน localStorage เสมอเพื่อการอ่านแบบ sync ทันที
+  // หากเกินโควต้า ~5MB ให้ลบ key เก่าใน localStorage ทิ้ง เพื่อไม่ให้ตอนอ่านไปเจอข้อมูลเก่าแทน OPFS
   try {
     localStorage.setItem(key, serialized);
   } catch {
-    // ignore quota errors
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // ignore
+    }
   }
 
   if (isNativeApp()) {
@@ -124,13 +207,13 @@ export async function persistJson<T>(key: string, value: T): Promise<void> {
     }
   }
 
-  await idbSet(key, serialized);
+  await Promise.all([opfsSet(key, serialized), idbSet(key, serialized)]);
 }
 
 /**
- * อ่าน JSON จากพื้นที่ถาวรของอุปกรณ์:
- * - บน iOS App Store: อ่านจาก Directory.Data ก่อนเสมอ (กู้คืนได้ 100% แม้ WKWebView localStorage ถูก iOS ล้าง)
- * - บน Web / PWA: อ่านจาก IndexedDB ก่อนแล้วค่อย fallback ไป localStorage
+ * อ่าน JSON จากพื้นที่ถาวรของอุปกรณ์ (ไม่ใช้ Browser Cache):
+ * - บน iOS App Store: อ่านจาก Directory.Data ก่อนเสมอ
+ * - บน iPad / Web PWA: อ่านจาก localStorage (ล่าสุดแบบ sync) -> OPFS (ไฟล์ถาวรในเครื่อง) -> IndexedDB
  */
 export async function readPersistedJson<T>(key: string): Promise<T | null> {
   if (isNativeApp()) {
@@ -159,6 +242,20 @@ export async function readPersistedJson<T>(key: string): Promise<T | null> {
     if (fromLs) return JSON.parse(fromLs) as T;
   } catch {
     // ignore
+  }
+
+  const fromOpfs = await opfsGet(key);
+  if (fromOpfs) {
+    try {
+      localStorage.setItem(key, fromOpfs);
+    } catch {
+      // ignore quota error
+    }
+    try {
+      return JSON.parse(fromOpfs) as T;
+    } catch {
+      // ignore
+    }
   }
 
   const fromIdb = await idbGet(key);
@@ -197,5 +294,5 @@ export async function removePersistedKey(key: string): Promise<void> {
     }
   }
 
-  await idbRemove(key);
+  await Promise.all([opfsRemove(key), idbRemove(key)]);
 }

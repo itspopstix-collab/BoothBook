@@ -9,7 +9,7 @@ import {
   pullStateFromActiveCloud,
   pushStateToActiveCloud,
 } from './offlineSync';
-import { persistJson, readPersistedJson } from './nativeStorage';
+import { persistJson, readPersistedJson, requestPersistentStorage } from './nativeStorage';
 
 const STORAGE_KEY = 'refv_stock_boothbook_db_v2';
 const LOCAL_UPDATED_AT_KEY = 'boothbook_local_updated_at_v1';
@@ -229,10 +229,13 @@ export async function loadStateFromDiskOrCloud(
     // ignore
   }
 
-  // 2. กู้คืนจากพื้นที่ถาวรของอุปกรณ์ (iOS Native Directory.Data / IndexedDB)
+  // ขอสิทธิ์ Persistent Storage บน iPadOS / Web PWA เพื่อไม่ให้ระบบลบข้อมูล
+  void requestPersistentStorage();
+
+  // 2. กู้คืนจากพื้นที่ถาวรของอุปกรณ์ (iOS Native Directory.Data / OPFS / IndexedDB)
   try {
     const persisted = await readPersistedJson<AppDatabaseState>(STORAGE_KEY);
-    if (persisted && Array.isArray(persisted.recipes) && persisted.recipes.length > 0) {
+    if (persisted && Array.isArray(persisted.recipes)) {
       bestLocalState = ensureEventSnapshots(persisted);
     }
   } catch {
