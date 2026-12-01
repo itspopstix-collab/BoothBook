@@ -2990,7 +2990,6 @@ const isBatchCollapsed = collapsedBatches[batch.id];
                     <th className="py-2.5 px-3">หมวด</th>
                     <th className="py-2.5 px-3 text-center">สั่งเดี่ยว (1 ชิ้น)</th>
                     <th className="py-2.5 px-3 text-center">สั่งคู่ (2 ชิ้น)</th>
-                    <th className="py-2.5 px-3 text-center">Affogato</th>
                     <th className="py-2.5 px-3 text-right">เทียบเท่าถ้วยเต็ม</th>
                     <th className="py-2.5 px-3 text-right">ยอดขายรสนี้</th>
                     <th className="py-2.5 px-3 text-right">ต้นทุนวัตถุดิบ</th>
@@ -3017,9 +3016,6 @@ const isBatchCollapsed = collapsedBatches[batch.id];
                         </td>
                         <td className="py-2.5 px-3 text-center font-semibold">
                           {fl.halfScoopCount} ครั้ง
-                        </td>
-                        <td className="py-2.5 px-3 text-center font-semibold">
-                          {fl.affogatoCount} ชิ้น
                         </td>
                         <td className="py-2.5 px-3 text-right font-bold text-[#118cd1]">
                           {fl.equivalentFullCups.toFixed(1)} ชิ้น
