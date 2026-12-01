@@ -114,8 +114,12 @@ export const RecipeCostView: React.FC<Props> = ({
   const [dragOverCategory, setDragOverCategory] = useState<string | null>(null);
   const [selectedRecipeId, setSelectedRecipeId] = useState<string>(state.recipes[0]?.id || '');
   const menuImageInputRef = useRef<HTMLInputElement | null>(null);
-  // 'master' = แก้สูตรตั้งต้นของสินค้านี้, '<runId>' = แก้ปริมาณกรัม/ล็อตของ "รอบการผลิต / เติม Stock" รอบนั้นโดยเฉพาะ
+  // 'master' = แก้สูตรตั้งต้นของสินค้านี้, '<runId>' = แก้สูตรเพิ่มเติมที่เลือก
   const [selectedRunId, setSelectedRunId] = useState<string>('master');
+  const [pendingDeleteFormula, setPendingDeleteFormula] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
   const [syncingFlavors, setSyncingFlavors] = useState(false);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
 
@@ -332,10 +336,7 @@ export const RecipeCostView: React.FC<Props> = ({
       id: newRunId,
       runNumber: nextRunNo,
       date: todayStr,
-      label:
-        nextRunNo === 1
-          ? `ครั้งที่ 1 (ผลิตรอบแรก)`
-          : `ครั้งที่ ${nextRunNo} (เติม Stock)`,
+      label: `สูตรที่ ${existingRuns.length + 2}`,
       batchYieldGrams: selectedRecipe.batchYieldGrams,
       ingredients: JSON.parse(JSON.stringify(sourceLines)),
     };
@@ -375,23 +376,41 @@ export const RecipeCostView: React.FC<Props> = ({
     }));
   };
 
-  const handleDeleteProductionRun = (runId: string) => {
-    if (!selectedRecipe) return;
-    if (!window.confirm('ต้องการลบประวัติครั้งที่ทำรอบนี้หรือไม่?')) return;
+  const handleConfirmDeleteFormula = () => {
+    if (!selectedRecipe || !pendingDeleteFormula) return;
+    const targetId = pendingDeleteFormula.id;
     onUpdateState((prev) => ({
       ...prev,
-      recipes: prev.recipes.map((r) =>
-        r.id === selectedRecipe.id
-          ? {
+      recipes: prev.recipes.map((r) => {
+        if (r.id !== selectedRecipe.id) return r;
+        const runs = r.productionRuns || [];
+        if (targetId === 'master') {
+          if (runs.length > 0) {
+            const [nextMaster, ...restRuns] = runs;
+            return {
               ...r,
-              productionRuns: (r.productionRuns || []).filter((pr) => pr.id !== runId),
-            }
-          : r
-      ),
+              masterFormulaName: nextMaster.label || 'สูตรตั้งต้น',
+              batchYieldGrams: nextMaster.batchYieldGrams ?? r.batchYieldGrams,
+              ingredients: nextMaster.ingredients,
+              productionRuns: restRuns,
+            };
+          }
+          return {
+            ...r,
+            masterFormulaName: undefined,
+            ingredients: [],
+          };
+        }
+        return {
+          ...r,
+          productionRuns: runs.filter((pr) => pr.id !== targetId),
+        };
+      }),
     }));
-    if (selectedRunId === runId) {
+    if (selectedRunId === targetId || targetId === 'master') {
       setSelectedRunId('master');
     }
+    setPendingDeleteFormula(null);
   };
 
   const handleUpdateRecipeField = <K extends keyof FlavorRecipe>(
@@ -1294,11 +1313,11 @@ export const RecipeCostView: React.FC<Props> = ({
               </div>
             </div>
 
-            {/* แถบเลือก "ครั้งที่ทำ / การผลิตเติม Stock" ของสินค้านี้ (แต่ละครั้งใช้ปริมาณกรัมไม่เท่ากันได้) */}
+            {/* แถบเลือกสูตรการผลิตของสินค้านี้ (เพิ่มได้หลายสูตร) */}
             <div className="bg-[#fef9ec] p-3.5 rounded-xl border border-[#eae3cf] space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-extrabold text-[#0d3a57]">
-                  🔄 เลือกสูตรตาม &ldquo;ครั้งที่ทำ / เติม Stock&rdquo; (กรณีแต่ละรอบใช้ปริมาณกรัมไม่เท่ากัน):
+                  📋 เลือกสูตรการผลิต (สามารถเพิ่มได้หลายสูตร):
                 </span>
                 <button
                   type="button"
@@ -1311,17 +1330,26 @@ export const RecipeCostView: React.FC<Props> = ({
               </div>
 
               <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setSelectedRunId('master')}
-                  className={`text-xs px-3 py-1.5 rounded-lg font-bold border transition cursor-pointer ${
-                    !activeRunObj
-                      ? 'bg-[#118cd1] text-white border-[#118cd1]'
-                      : 'bg-white text-[#0d3a57] border-[#eae3cf] hover:border-[#118cd1]'
-                  }`}
-                >
-                  📋 สูตรตั้งต้น (Master)
-                </button>
+                {(() => {
+                  const masterTotalGrams = selectedRecipe.ingredients.reduce(
+                    (s, l) => s + (Number(l.gramsPerBatch) || 0),
+                    0
+                  );
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedRunId('master')}
+                      className={`text-xs px-3 py-1.5 rounded-lg font-bold border transition cursor-pointer ${
+                        !activeRunObj
+                          ? 'bg-[#118cd1] text-white border-[#118cd1]'
+                          : 'bg-white text-[#0d3a57] border-[#eae3cf] hover:border-[#118cd1]'
+                      }`}
+                    >
+                      {selectedRecipe.masterFormulaName || 'สูตรตั้งต้น'} (
+                      {masterTotalGrams.toLocaleString()}g)
+                    </button>
+                  );
+                })()}
 
                 {(selectedRecipe.productionRuns || []).map((pr, idx) => {
                   const isSelectedRun = activeRunObj?.id === pr.id;
@@ -1329,7 +1357,7 @@ export const RecipeCostView: React.FC<Props> = ({
                     (s, l) => s + (Number(l.gramsPerBatch) || 0),
                     0
                   );
-  return (
+                  return (
                     <button
                       key={pr.id}
                       type="button"
@@ -1340,44 +1368,52 @@ export const RecipeCostView: React.FC<Props> = ({
                           : 'bg-white text-[#0d3a57] border-[#eae3cf] hover:border-[#118cd1]'
                       }`}
                     >
-                      {pr.label || `ครั้งที่ ${idx + 1}`} ({pr.date} ·{' '}
-                      {runTotalGrams.toLocaleString()}g)
+                      {pr.label || `สูตรที่ ${idx + 2}`} ({runTotalGrams.toLocaleString()}g)
                     </button>
                   );
                 })}
               </div>
 
-              {activeRunObj && (
-                <div className="bg-white p-2.5 rounded-lg border border-[#90d4ec] flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-extrabold text-[#118cd1]">กำลังแก้ไข:</span>
+              <div className="bg-white p-2.5 rounded-lg border border-[#90d4ec] flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-extrabold text-[#118cd1]">กำลังแก้ไข:</span>
+                  {activeRunObj ? (
                     <input
                       type="text"
                       value={activeRunObj.label}
                       onChange={(e) =>
                         handleUpdateProductionRunMeta(activeRunObj.id, 'label', e.target.value)
                       }
-                      className="font-bold text-[#0d3a57] bg-[#fef9ec] border border-[#eae3cf] rounded-md px-2 py-1 w-48"
-                      placeholder="เช่น ครั้งที่ 2 (เติม Stock)"
+                      className="font-bold text-[#0d3a57] bg-[#fef9ec] border border-[#eae3cf] rounded-md px-2.5 py-1 w-56"
+                      placeholder="เช่น สูตรไขมันต่ำ, สูตรหวานน้อย"
                     />
+                  ) : (
                     <input
-                      type="date"
-                      value={activeRunObj.date}
+                      type="text"
+                      value={selectedRecipe.masterFormulaName ?? 'สูตรตั้งต้น'}
                       onChange={(e) =>
-                        handleUpdateProductionRunMeta(activeRunObj.id, 'date', e.target.value)
+                        handleUpdateRecipeField('masterFormulaName', e.target.value)
                       }
-                      className="font-bold text-[#0d3a57] bg-[#fef9ec] border border-[#eae3cf] rounded-md px-2 py-1"
+                      className="font-bold text-[#0d3a57] bg-[#fef9ec] border border-[#eae3cf] rounded-md px-2.5 py-1 w-56"
+                      placeholder="เช่น สูตรตั้งต้น, สูตรออริจินัล"
                     />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteProductionRun(activeRunObj.id)}
-                    className="text-rose-600 hover:bg-rose-50 px-2 py-1 rounded font-bold inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" /> ลบครั้งที่ทำนี้
-                  </button>
+                  )}
                 </div>
-              )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPendingDeleteFormula({
+                      id: activeRunObj ? activeRunObj.id : 'master',
+                      name: activeRunObj
+                        ? activeRunObj.label || 'สูตรนี้'
+                        : selectedRecipe.masterFormulaName || 'สูตรตั้งต้น',
+                    })
+                  }
+                  className="text-rose-600 hover:bg-rose-50 px-2.5 py-1 rounded font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> ลบสูตรนี้
+                </button>
+              </div>
             </div>
 
             {/* ฟอร์มดึงวัตถุดิบเข้าสูตร */}
@@ -1956,6 +1992,57 @@ export const RecipeCostView: React.FC<Props> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Popup ยืนยันการลบสูตร */}
+      {pendingDeleteFormula && (
+        <div
+          className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
+          onClick={() => setPendingDeleteFormula(null)}
+        >
+          <div
+            className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl border border-[#eae3cf] space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-extrabold text-[#0d3a57]">ยืนยันการลบสูตร</h3>
+                <p className="text-sm text-[#4a6678] leading-relaxed">
+                  คุณต้องการลบสูตร{' '}
+                  <span className="font-extrabold text-[#0d3a57]">
+                    &ldquo;{pendingDeleteFormula.name}&rdquo;
+                  </span>{' '}
+                  ใช่หรือไม่?
+                </p>
+                <p className="text-xs text-rose-600 font-semibold">
+                  {pendingDeleteFormula.id === 'master' &&
+                  (selectedRecipe?.productionRuns || []).length === 0
+                    ? 'สูตรนี้เป็นสูตรเดียวที่มีอยู่ หากลบจะล้างรายการวัตถุดิบทั้งหมดในสูตรนี้ออก'
+                    : 'ข้อมูลส่วนผสมในสูตรนี้จะถูกลบออกและไม่สามารถกู้คืนได้'}
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setPendingDeleteFormula(null)}
+                className="px-4 py-2 rounded-xl font-bold text-sm text-[#6b8799] hover:bg-slate-100 cursor-pointer transition"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteFormula}
+                className="px-4 py-2 rounded-xl font-bold text-sm bg-rose-600 hover:bg-rose-700 text-white cursor-pointer transition"
+              >
+                ยืนยันลบสูตร
+              </button>
+            </div>
           </div>
         </div>
       )}

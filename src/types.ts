@@ -117,6 +117,7 @@ export interface FlavorRecipe {
   gramsPerCup?: number;
   gramsPerHalfCup?: number;
   halfScoopRatio: number;
+  masterFormulaName?: string; // ชื่อของสูตรตั้งต้น (Master)
   ingredients: RecipeIngredientLine[];
   /**
    * รายการแต่ละ "รอบการผลิต / เติม Stock" ของสินค้านี้
