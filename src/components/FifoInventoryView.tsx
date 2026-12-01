@@ -21,6 +21,8 @@ import {
   Eye,
   Search,
   X,
+  Pencil,
+  Check,
 } from 'lucide-react';
 
 interface Props {
@@ -60,6 +62,8 @@ export const FifoInventoryView: React.FC<Props> = ({
   const [pkgSearch, setPkgSearch] = useState('');
   const [addSlotTargetPkg, setAddSlotTargetPkg] = useState<PackagingItem | null>(null);
   const [viewSlotsTargetPkg, setViewSlotsTargetPkg] = useState<PackagingItem | null>(null);
+  const [adjustingLotId, setAdjustingLotId] = useState<string | null>(null);
+  const [adjustRemainingInput, setAdjustRemainingInput] = useState<string>('');
 
   // ฟอร์มเพิ่มล็อตซื้อวัตถุดิบ (กรัม / กก. / ชิ้น)
   const [ingId, setIngId] = useState<string>(state.ingredients[0]?.id || '');
@@ -131,6 +135,26 @@ export const FifoInventoryView: React.FC<Props> = ({
       ...prev,
       packagingLots: prev.packagingLots.filter((l) => l.id !== lotId),
     }));
+  };
+
+  const handleSaveManualRemaining = (
+    lotId: string,
+    currentRemaining: number,
+    existingManualAdj: number
+  ) => {
+    const targetRemaining = parseFloat(adjustRemainingInput);
+    if (Number.isNaN(targetRemaining) || targetRemaining < 0) return;
+    // คำนวณส่วนต่างเพื่ออัปเดต manualAdjustment ให้คงเหลือตรงกับเลขจริงที่กรอก
+    const delta = currentRemaining - targetRemaining;
+    const nextManualAdj = Math.round((existingManualAdj + delta) * 100) / 100;
+    onUpdateState((prev) => ({
+      ...prev,
+      packagingLots: prev.packagingLots.map((l) =>
+        l.id === lotId ? { ...l, manualAdjustment: nextManualAdj } : l
+      ),
+    }));
+    setAdjustingLotId(null);
+    setAdjustRemainingInput('');
   };
 
   const handleAddPackagingItem = (e: React.FormEvent) => {
@@ -834,38 +858,116 @@ export const FifoInventoryView: React.FC<Props> = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#eae3cf]">
-                      {lots.map((lot, idx) => (
-                        <tr key={lot.lotId} className="hover:bg-[#fef9ec]/40">
-                          <td className="py-2.5 px-3 font-extrabold text-[#0d3a57]">#{idx + 1}</td>
-                          <td className="py-2.5 px-3 text-[#6b8799]">{lot.purchaseDate}</td>
-                          <td className="py-2.5 px-3 font-bold text-[#0d3a57]">{lot.vendor}</td>
-                          <td className="py-2.5 px-3 text-right font-semibold">
-                            {lot.initialQty.toLocaleString()} {viewSlotsTargetPkg.unit}
-                          </td>
-                          <td className="py-2.5 px-3 text-right font-semibold">
-                            {formatBaht(lot.totalPrice)}
-                          </td>
-                          <td className="py-2.5 px-3 text-right font-extrabold text-[#118cd1]">
-                            {formatBaht(lot.unitCost, 2)}
-                          </td>
-                          <td className="py-2.5 px-3 text-right font-bold text-amber-700">
-                            {lot.usedQty.toLocaleString()}
-                          </td>
-                          <td className="py-2.5 px-3 text-right font-extrabold text-emerald-700">
-                            {lot.remainingQty.toLocaleString()}
-                          </td>
-                          <td className="py-2.5 px-3 text-center">
-                            <button
-                              type="button"
-                              onClick={() => handleDeletePackagingLot(lot.lotId)}
-                              className="p-1 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
-                              title="ลบล็อตนี้"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
+                      {lots.map((lot, idx) => {
+                        const rawLot = state.packagingLots.find((l) => l.id === lot.lotId);
+                        const existingAdj = Number(rawLot?.manualAdjustment) || 0;
+                        const isAdjusting = adjustingLotId === lot.lotId;
+                        return (
+                          <tr key={lot.lotId} className="hover:bg-[#fef9ec]/40">
+                            <td className="py-2.5 px-3 font-extrabold text-[#0d3a57]">#{idx + 1}</td>
+                            <td className="py-2.5 px-3 text-[#6b8799]">{lot.purchaseDate}</td>
+                            <td className="py-2.5 px-3 font-bold text-[#0d3a57]">{lot.vendor}</td>
+                            <td className="py-2.5 px-3 text-right font-semibold">
+                              {lot.initialQty.toLocaleString()} {viewSlotsTargetPkg.unit}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-semibold">
+                              {formatBaht(lot.totalPrice)}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-extrabold text-[#118cd1]">
+                              {formatBaht(lot.unitCost, 2)}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-bold text-amber-700">
+                              {lot.usedQty.toLocaleString()}
+                              {existingAdj !== 0 && (
+                                <span
+                                  className="block text-[10px] font-semibold text-[#6b8799]"
+                                  title="ปรับยอดแบบ Manual"
+                                >
+                                  (ปรับ {existingAdj > 0 ? `+${existingAdj}` : existingAdj})
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-extrabold text-emerald-700">
+                              {isAdjusting ? (
+                                <div className="inline-flex items-center gap-1 justify-end">
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    step="any"
+                                    autoFocus
+                                    value={adjustRemainingInput}
+                                    onChange={(e) => setAdjustRemainingInput(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        handleSaveManualRemaining(
+                                          lot.lotId,
+                                          lot.remainingQty,
+                                          existingAdj
+                                        );
+                                      }
+                                      if (e.key === 'Escape') {
+                                        setAdjustingLotId(null);
+                                        setAdjustRemainingInput('');
+                                      }
+                                    }}
+                                    className="w-20 px-2 py-1 rounded-lg border-2 border-[#118cd1] bg-white text-right text-xs font-black text-[#0d3a57] focus:outline-none"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleSaveManualRemaining(
+                                        lot.lotId,
+                                        lot.remainingQty,
+                                        existingAdj
+                                      )
+                                    }
+                                    className="p-1 rounded-lg bg-[#118cd1] text-white hover:bg-[#0e78b5] cursor-pointer"
+                                    title="บันทึกยอดคงเหลือจริง"
+                                  >
+                                    <Check className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setAdjustingLotId(null);
+                                      setAdjustRemainingInput('');
+                                    }}
+                                    className="p-1 rounded-lg bg-slate-100 text-[#6b8799] hover:bg-slate-200 cursor-pointer"
+                                    title="ยกเลิก"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              ) : (
+                                lot.remainingQty.toLocaleString()
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-center">
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setAdjustingLotId(lot.lotId);
+                                    setAdjustRemainingInput(String(lot.remainingQty));
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#118cd1]/10 hover:bg-[#118cd1] text-[#118cd1] hover:text-white text-[11px] font-bold transition cursor-pointer"
+                                  title="ปรับยอดคงเหลือแบบ Manual"
+                                >
+                                  <Pencil className="w-3 h-3" /> ปรับยอด
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeletePackagingLot(lot.lotId)}
+                                  className="p-1 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
+                                  title="ลบล็อตนี้"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 )}

@@ -358,18 +358,21 @@ export function runFifoSimulation(state: AppDatabaseState): SystemSimulationResu
     const lots = state.packagingLots
       .filter((l) => l.itemId === item.id)
       .sort((a, b) => a.purchaseDate.localeCompare(b.purchaseDate) || a.id.localeCompare(b.id));
-    packagingLotStates[item.id] = lots.map((l) => ({
-      lotId: l.id,
-      itemId: l.itemId,
-      purchaseDate: l.purchaseDate,
-      vendor: l.vendor,
-      initialQty: l.quantity,
-      usedQty: 0,
-      remainingQty: l.quantity,
-      unitCost: l.unitCost,
-      totalPrice: l.totalPrice,
-      usageByEvent: [],
-    }));
+    packagingLotStates[item.id] = lots.map((l) => {
+      const manualAdj = Number(l.manualAdjustment) || 0;
+      return {
+        lotId: l.id,
+        itemId: l.itemId,
+        purchaseDate: l.purchaseDate,
+        vendor: l.vendor,
+        initialQty: l.quantity,
+        usedQty: Math.max(0, manualAdj),
+        remainingQty: Math.max(0, l.quantity - manualAdj),
+        unitCost: l.unitCost,
+        totalPrice: l.totalPrice,
+        usageByEvent: [],
+      };
+    });
   }
 
   const ingredientLotStates: Record<string, LotRemainingState[]> = {};

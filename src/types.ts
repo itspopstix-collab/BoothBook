@@ -17,6 +17,7 @@ export interface PackagingLot {
   quantity: number; // จำนวนชิ้นที่ซื้อ
   totalPrice: number; // ราคารวม (บาท)
   unitCost: number; // ราคาต่อชิ้น (บาท/ชิ้น)
+  manualAdjustment?: number; // ยอดปรับลด(+)/เพิ่ม(-) คงเหลือแบบ Manual (ไม่กระทบยอดซื้อและราคาต่อชิ้น)
   note?: string;
 }
 
