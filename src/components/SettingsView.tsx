@@ -7,6 +7,7 @@ import {
 } from '../types';
 import { fetchAllPosSalesFromCloud } from '../services/posSync';
 import { getStorageEngineLabel } from '../services/nativeStorage';
+import { APP_THEMES, AppThemeId, applyAppTheme, getSavedThemeId } from '../services/themes';
 import { resyncRangeAndVerifyCloud } from '../services/offlineSync';
 import {
   DAY_PASS_PACKS,
@@ -47,6 +48,8 @@ import {
   Trash2,
   Download,
   Upload,
+  Palette,
+  Shuffle,
 } from 'lucide-react';
 
 interface Props {
@@ -75,7 +78,27 @@ export const SettingsView: React.FC<Props> = ({
   cloudBusy,
 }) => {
   // Sub-tab ภายในหน้าตั้งค่า
-  const [settingsSubTab, setSettingsSubTab] = useState<'general' | 'users'>('general');
+  const [settingsSubTab, setSettingsSubTab] = useState<'general' | 'users' | 'theme'>('general');
+
+  const activeThemeId: AppThemeId =
+    (state.settings.themeId as AppThemeId) || getSavedThemeId();
+
+  const handleSelectTheme = (themeId: AppThemeId) => {
+    applyAppTheme(themeId);
+    onUpdateState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        themeId,
+      },
+    }));
+  };
+
+  const handleRandomTheme = () => {
+    const others = APP_THEMES.filter((t) => t.id !== activeThemeId);
+    const picked = others[Math.floor(Math.random() * others.length)] || APP_THEMES[0];
+    handleSelectTheme(picked.id);
+  };
 
   // จัดการผู้ใช้งาน & สิทธิ์แท็บ (User Sub-tab)
   const ALL_TABS: { key: AppTabKey; label: string }[] = [
@@ -609,10 +632,163 @@ export const SettingsView: React.FC<Props> = ({
           <Users className="w-4 h-4 shrink-0" />
           <span>User ({(state.settings.users || []).length})</span>
         </button>
+        <button
+          type="button"
+          onClick={() => setSettingsSubTab('theme')}
+          className={`flex-1 lg:flex-none inline-flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-black transition cursor-pointer text-left ${
+            settingsSubTab === 'theme'
+              ? 'bg-[#118cd1] text-white shadow-sm'
+              : 'text-[#6b8799] hover:bg-[#fef9ec] hover:text-[#0d3a57]'
+          }`}
+        >
+          <Palette className="w-4 h-4 shrink-0" />
+          <span>ธีม &amp; สีร้าน</span>
+        </button>
       </div>
 
       {/* Main Content */}
       <div className="flex-1 w-full min-w-0 space-y-6">
+      {settingsSubTab === 'theme' && (
+        <div className="space-y-6">
+          <div className="bg-white rounded-2xl p-6 shadow-sm border border-[#eae3cf] space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-extrabold text-[#0d3a57] flex items-center gap-2">
+                  <Palette className="w-5 h-5 text-[#118cd1]" />
+                  เปลี่ยนธีมสีแอป (Theme Picker)
+                </h3>
+                <p className="text-xs text-[#6b8799] mt-0.5">
+                  เลือกโทนสีที่เข้ากับสไตล์ร้านคุณ เปลี่ยนทันทีทั้งแอปและบันทึกติดเครื่องให้อัตโนมัติ
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleRandomTheme}
+                className="shrink-0 inline-flex items-center gap-1.5 bg-[#118cd1] hover:bg-[#0e76b2] text-white font-bold px-4 py-2.5 rounded-xl text-xs shadow-sm transition cursor-pointer"
+              >
+                <Shuffle className="w-4 h-4" /> สุ่มธีมวันนี้
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+              {APP_THEMES.map((theme) => {
+                const isSelected = activeThemeId === theme.id;
+                return (
+                  <button
+                    key={theme.id}
+                    type="button"
+                    onClick={() => handleSelectTheme(theme.id)}
+                    className={`group text-left rounded-2xl p-4 border-2 transition-all cursor-pointer flex flex-col gap-3 ${
+                      isSelected
+                        ? 'border-[#118cd1] ring-2 ring-[#118cd1]/20 shadow-md scale-[1.01]'
+                        : 'border-[#eae3cf] hover:border-[#90d4ec] hover:shadow-sm'
+                    }`}
+                  >
+                    {/* Mini Live UI Preview */}
+                    <div
+                      className="w-full h-24 rounded-xl p-2.5 flex gap-2 border overflow-hidden relative"
+                      style={{
+                        backgroundColor: theme.swatches.bg,
+                        borderColor: theme.isDark ? '#263550' : 'rgba(0,0,0,0.08)',
+                      }}
+                    >
+                      {/* Mini Sidebar */}
+                      <div
+                        className="w-10 rounded-lg p-1.5 flex flex-col gap-1.5 shrink-0"
+                        style={{ backgroundColor: theme.swatches.card }}
+                      >
+                        <div
+                          className="w-full h-3 rounded"
+                          style={{ backgroundColor: theme.swatches.primary }}
+                        />
+                        <div
+                          className="w-3/4 h-2 rounded opacity-40"
+                          style={{ backgroundColor: theme.swatches.ink }}
+                        />
+                        <div
+                          className="w-2/3 h-2 rounded opacity-25"
+                          style={{ backgroundColor: theme.swatches.ink }}
+                        />
+                      </div>
+
+                      {/* Mini Content */}
+                      <div className="flex-1 flex flex-col gap-1.5 justify-between">
+                        <div
+                          className="h-5 rounded-md px-2 flex items-center justify-between"
+                          style={{ backgroundColor: theme.swatches.card }}
+                        >
+                          <span
+                            className="w-12 h-2 rounded-full"
+                            style={{ backgroundColor: theme.swatches.ink, opacity: 0.75 }}
+                          />
+                          <span
+                            className="w-6 h-3 rounded-full"
+                            style={{ backgroundColor: theme.swatches.accent }}
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-1.5 flex-1">
+                          <div
+                            className="rounded-md p-1.5 flex flex-col justify-end"
+                            style={{ backgroundColor: theme.swatches.card }}
+                          >
+                            <div
+                              className="w-full h-2.5 rounded"
+                              style={{ backgroundColor: theme.swatches.primary }}
+                            />
+                          </div>
+                          <div
+                            className="rounded-md p-1.5 flex flex-col justify-end"
+                            style={{ backgroundColor: theme.swatches.card }}
+                          >
+                            <div
+                              className="w-2/3 h-2.5 rounded"
+                              style={{ backgroundColor: theme.swatches.accent }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      {isSelected && (
+                        <span
+                          className="absolute top-2 right-2 w-6 h-6 rounded-full flex items-center justify-center text-white shadow-sm"
+                          style={{ backgroundColor: theme.swatches.primary }}
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Title & Swatch Dots */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-extrabold text-sm text-[#0d3a57] flex items-center gap-1.5">
+                          <span>{theme.emoji}</span>
+                          <span className="truncate">{theme.name}</span>
+                        </div>
+                        <p className="text-[11px] text-[#6b8799] mt-0.5 leading-snug">
+                          {theme.subtitle}
+                        </p>
+                      </div>
+                      <div className="flex items-center -space-x-1 shrink-0 pt-0.5">
+                        {[theme.swatches.primary, theme.swatches.accent, theme.swatches.bg].map(
+                          (hex, idx) => (
+                            <span
+                              key={idx}
+                              className="w-4 h-4 rounded-full border border-white shadow-2xs"
+                              style={{ backgroundColor: hex }}
+                            />
+                          )
+                        )}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
       {settingsSubTab === 'users' && (
         <div className="space-y-6">
           <div className="bg-white rounded-2xl p-6 shadow-sm border border-[#eae3cf] space-y-4">

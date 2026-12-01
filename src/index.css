@@ -4,5 +4,208 @@
 
 body {
   font-family: ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  transition: background-color 0.25s ease, color 0.25s ease;
 }
+
+/* ---------- BoothBook Theme Palettes ---------- */
+
+html[data-theme='matcha'] {
+  --bb-bg: #f4f8f2;
+  --bb-surface: #e6efe2;
+  --bb-card: #ffffff;
+  --bb-pri: #2f855a;
+  --bb-pri-hover: #276749;
+  --bb-soft: #e6f4ea;
+  --bb-sky: #81c79f;
+  --bb-ink: #1b3a2b;
+  --bb-mut: #5c7a69;
+  --bb-line: #d4e2cf;
+}
+
+html[data-theme='strawberry'] {
+  --bb-bg: #fff5f8;
+  --bb-surface: #fde8ef;
+  --bb-card: #ffffff;
+  --bb-pri: #db2777;
+  --bb-pri-hover: #be185d;
+  --bb-soft: #fce7f3;
+  --bb-sky: #f9a8d4;
+  --bb-ink: #501532;
+  --bb-mut: #8c5670;
+  --bb-line: #f5d0de;
+}
+
+html[data-theme='thaitea'] {
+  --bb-bg: #fff8f0;
+  --bb-surface: #faebd7;
+  --bb-card: #ffffff;
+  --bb-pri: #d96b27;
+  --bb-pri-hover: #b8561b;
+  --bb-soft: #ffedd5;
+  --bb-sky: #fdba74;
+  --bb-ink: #4a2511;
+  --bb-mut: #87644f;
+  --bb-line: #edd9c2;
+}
+
+html[data-theme='lavender'] {
+  --bb-bg: #f9f6ff;
+  --bb-surface: #efe8ff;
+  --bb-card: #ffffff;
+  --bb-pri: #7c3aed;
+  --bb-pri-hover: #6d28d9;
+  --bb-soft: #f3e8ff;
+  --bb-sky: #c4b5fd;
+  --bb-ink: #2e1065;
+  --bb-mut: #6d5c8a;
+  --bb-line: #dfd5f5;
+}
+
+html[data-theme='midnight'] {
+  color-scheme: dark;
+  --bb-bg: #0b1220;
+  --bb-surface: #182338;
+  --bb-card: #131d33;
+  --bb-pri: #0284c7;
+  --bb-pri-hover: #0369a1;
+  --bb-soft: #1a2c47;
+  --bb-sky: #38bdf8;
+  --bb-ink: #f1f5f9;
+  --bb-mut: #94a3b8;
+  --bb-line: #263550;
+}
+
+/* Apply theme variables seamlessly across Tailwind arbitrary brand classes */
+html[data-theme] body {
+  background-color: var(--bb-bg) !important;
+  color: var(--bb-ink) !important;
+}
+
+html[data-theme] .bg-\[\#fef9ec\],
+html[data-theme] .hover\:bg-\[\#fef9ec\]:hover {
+  background-color: var(--bb-bg) !important;
+}
+
+html[data-theme] .bg-\[\#fef9ec\]\/40,
+html[data-theme] .bg-\[\#fef9ec\]\/50,
+html[data-theme] .bg-\[\#fef9ec\]\/60,
+html[data-theme] .bg-\[\#fef9ec\]\/70,
+html[data-theme] .bg-\[\#fef9ec\]\/80 {
+  background-color: var(--bb-surface) !important;
+}
+
+html[data-theme] .bg-\[\#f6eed5\] {
+  background-color: var(--bb-surface) !important;
+}
+
+html[data-theme] .bg-\[\#118cd1\] {
+  background-color: var(--bb-pri) !important;
+}
+
+html[data-theme] .bg-\[\#118cd1\]\/5,
+html[data-theme] .bg-\[\#118cd1\]\/10,
+html[data-theme] .bg-\[\#e8f5fd\] {
+  background-color: var(--bb-soft) !important;
+}
+
+html[data-theme] .bg-\[\#0e78b5\],
+html[data-theme] .bg-\[\#0e76b2\],
+html[data-theme] .bg-\[\#0f7ebc\],
+html[data-theme] .hover\:bg-\[\#0e78b5\]:hover,
+html[data-theme] .hover\:bg-\[\#0e76b2\]:hover,
+html[data-theme] .hover\:bg-\[\#0f7ebc\]:hover {
+  background-color: var(--bb-pri-hover) !important;
+}
+
+html[data-theme] .bg-\[\#90d4ec\] {
+  background-color: var(--bb-sky) !important;
+}
+
+html[data-theme] .bg-\[\#eae3cf\] {
+  background-color: var(--bb-line) !important;
+}
+
+html[data-theme] .bg-\[\#0d3a57\] {
+  background-color: var(--bb-ink) !important;
+}
+
+html[data-theme] .text-\[\#118cd1\],
+html[data-theme] .hover\:text-\[\#118cd1\]:hover {
+  color: var(--bb-pri) !important;
+}
+
+html[data-theme] .text-\[\#0d3a57\],
+html[data-theme] .hover\:text-\[\#0d3a57\]:hover {
+  color: var(--bb-ink) !important;
+}
+
+html[data-theme] .text-\[\#6b8799\] {
+  color: var(--bb-mut) !important;
+}
+
+html[data-theme] .border-\[\#eae3cf\] {
+  border-color: var(--bb-line) !important;
+}
+
+html[data-theme] .border-\[\#118cd1\],
+html[data-theme] .focus\:border-\[\#118cd1\]:focus {
+  border-color: var(--bb-pri) !important;
+}
+
+html[data-theme] .border-\[\#90d4ec\],
+html[data-theme] .hover\:border-\[\#90d4ec\]:hover {
+  border-color: var(--bb-sky) !important;
+}
+
+html[data-theme] .ring-\[\#118cd1\],
+html[data-theme] .focus\:ring-\[\#118cd1\]:focus {
+  --tw-ring-color: var(--bb-pri) !important;
+}
+
+html[data-theme] .from-\[\#0d3a57\] {
+  --tw-gradient-from: var(--bb-ink) var(--tw-gradient-from-position) !important;
+}
+
+html[data-theme] .to-\[\#118cd1\] {
+  --tw-gradient-to: var(--bb-pri) var(--tw-gradient-to-position) !important;
+}
+
+/* Midnight Dark mode surface & form polish */
+html[data-theme='midnight'] .bg-white,
+html[data-theme='midnight'] .bg-white\/95,
+html[data-theme='midnight'] .bg-white\/90 {
+  background-color: var(--bb-card) !important;
+}
+
+html[data-theme='midnight'] .bg-slate-50,
+html[data-theme='midnight'] .bg-gray-50,
+html[data-theme='midnight'] .bg-slate-100 {
+  background-color: var(--bb-surface) !important;
+}
+
+html[data-theme='midnight'] .text-\[\#118cd1\] {
+  color: var(--bb-sky) !important;
+}
+
+html[data-theme='midnight'] .bg-\[\#0d3a57\] {
+  background-color: #1e293b !important;
+}
+
+html[data-theme='midnight'] .from-\[\#0d3a57\] {
+  --tw-gradient-from: #0f172a var(--tw-gradient-from-position) !important;
+}
+
+html[data-theme='midnight'] input:not([type='checkbox']):not([type='radio']):not([type='range']),
+html[data-theme='midnight'] select,
+html[data-theme='midnight'] textarea {
+  background-color: #0f172a !important;
+  color: #f1f5f9 !important;
+  border-color: #334155 !important;
+}
+
+html[data-theme='midnight'] input::placeholder,
+html[data-theme='midnight'] textarea::placeholder {
+  color: #64748b !important;
+}
+
 

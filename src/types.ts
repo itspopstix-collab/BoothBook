@@ -305,6 +305,7 @@ export interface PosConnectionSettings {
   priceCategories?: PriceCategoryOption[];
   users?: ManagedAppUser[];
   customRoles?: string[];
+  themeId?: string;
 }
 
 export type AppTabKey = 'pos' | 'events' | 'warehouse' | 'recipes' | 'price_groups' | 'settings';

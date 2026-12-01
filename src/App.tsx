@@ -20,6 +20,7 @@ import { PriceGroupView } from './components/PriceGroupView';
 import { SettingsView } from './components/SettingsView';
 import { PosCashierView } from './components/PosCashierView';
 import { signOut } from './services/supabase';
+import { applyAppTheme, getSavedThemeId } from './services/themes';
 import {
   flushOfflineSyncQueue,
   getActiveBackend,
@@ -91,6 +92,11 @@ export const App: React.FC<{
 
   const activeBackend = getActiveBackend(state.settings);
   const activeBackendLabel = activeBackend === 'google_sheets' ? 'Google Sheets' : 'Supabase';
+
+  // ซิงค์ธีมสีแอปให้ตรงกับที่เลือกไว้ (และอัปเดต theme-color สำหรับ iPad PWA)
+  useEffect(() => {
+    applyAppTheme(state.settings.themeId || getSavedThemeId());
+  }, [state.settings.themeId]);
 
   const handleFlushOfflineQueue = async (targetState: AppDatabaseState = state) => {
     if (!checkOnline()) return;
