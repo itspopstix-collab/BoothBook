@@ -192,25 +192,8 @@ export function resolveRecipeYieldMetrics(recipe: FlavorRecipe) {
     (s, l) => s + (Number(l.gramsPerBatch) || 0),
     0
   );
-  if (recipe.mode === 'per_cup') {
-    const servingGramsPerCup =
-      rawTotalBatchGrams > 0 ? rawTotalBatchGrams : recipe.gramsPerCup || 80;
-    const halfRatio = recipe.halfScoopRatio || 0.5;
-    const servingGramsPerHalfCup =
-      recipe.gramsPerHalfCup && recipe.gramsPerHalfCup > 0
-        ? recipe.gramsPerHalfCup
-        : servingGramsPerCup * halfRatio;
-    return {
-      rawTotalBatchGrams,
-      effectiveBatchGrams: rawTotalBatchGrams,
-      servingGramsPerCup,
-      servingGramsPerHalfCup,
-      yieldCups: 1,
-      halfRatio: servingGramsPerCup > 0 ? servingGramsPerHalfCup / servingGramsPerCup : halfRatio,
-    };
-  }
 
-  // โหมดต่อ 1 ล็อตผลิต (per_batch): รองรับทั้งหน่วย กรัม (หารด้วย gramsPerCup) และหน่วย ถ้วย/ชิ้น (ใช้ batchYieldCups โดยตรง)
+  // คำนวณจำนวนหน่วยขายต่อ 1 รอบผลิต: รองรับทั้งหน่วย กรัม (หารด้วย gramsPerCup) และหน่วย ถ้วย/ชิ้น (ใช้ batchYieldCups โดยตรง)
   const effectiveBatchGrams =
     recipe.batchYieldGrams && recipe.batchYieldGrams > 0
       ? recipe.batchYieldGrams
@@ -305,10 +288,8 @@ export function calculateRecipeUnitCost(
 
   const costPerGramOfFinishedIceCream =
     effectiveBatchGrams > 0 ? totalBatchCost / effectiveBatchGrams : 0;
-  const ingredientCostPerFullCup =
-    recipe.mode === 'per_cup' ? totalBatchCost : totalBatchCost / yieldCups;
-  const gramsPerFullCup =
-    recipe.mode === 'per_cup' ? totalBatchGrams : servingGramsPerCup;
+  const ingredientCostPerFullCup = yieldCups > 0 ? totalBatchCost / yieldCups : totalBatchCost;
+  const gramsPerFullCup = servingGramsPerCup;
   const ingredientCostPerHalfCup = ingredientCostPerFullCup * halfRatio;
 
   let packagingCostPerCup = 0;
@@ -558,12 +539,13 @@ function computeSingleEventFifo(
     const key = normalizeFlavorKey(flavorName);
     const snapMatch = effectiveRecipes.find((r) => normalizeFlavorKey(r.name) === key);
     const masterMatch = state.recipes.find((r) => normalizeFlavorKey(r.name) === key);
-    const base =
-      snapMatch && snapMatch.ingredients.length > 0
+    const base = ev.isLocked
+      ? snapMatch && snapMatch.ingredients.length > 0
         ? snapMatch
-        : !ev.isLocked && masterMatch && masterMatch.ingredients.length > 0
-          ? masterMatch
-          : snapMatch || masterMatch;
+        : snapMatch || masterMatch
+      : masterMatch && masterMatch.ingredients.length > 0
+        ? masterMatch
+        : snapMatch || masterMatch;
     if (!base) return undefined;
     if (masterMatch && masterMatch.productionRuns && masterMatch.productionRuns.length > 0) {
       return {

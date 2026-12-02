@@ -182,7 +182,8 @@ export const RecipeCostView: React.FC<Props> = ({
               name: cf.name,
               category: cf.category,
               image: '/images/',
-              mode: 'per_cup',
+              mode: 'per_batch',
+              batchYieldUnit: 'กรัม',
               batchYieldCups: 1,
               halfScoopRatio: 0.5,
               ingredients: [
