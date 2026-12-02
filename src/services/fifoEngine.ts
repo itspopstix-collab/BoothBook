@@ -194,21 +194,20 @@ export function resolveRecipeYieldMetrics(recipe: FlavorRecipe) {
   );
 
   // คำนวณจำนวนหน่วยขายต่อ 1 รอบผลิต: รองรับทั้งหน่วย กรัม (หารด้วย gramsPerCup) และหน่วย ถ้วย/ชิ้น (ใช้ batchYieldCups โดยตรง)
+  const batchYieldGramsNum = Number(recipe.batchYieldGrams) || 0;
   const effectiveBatchGrams =
-    recipe.batchYieldGrams && recipe.batchYieldGrams > 0
-      ? recipe.batchYieldGrams
-      : rawTotalBatchGrams;
-  const servingGramsPerCup =
-    recipe.gramsPerCup && recipe.gramsPerCup > 0 ? recipe.gramsPerCup : 80;
+    batchYieldGramsNum > 0 ? batchYieldGramsNum : rawTotalBatchGrams;
+  const gramsPerCupNum = Number(recipe.gramsPerCup) || 0;
+  const servingGramsPerCup = gramsPerCupNum > 0 ? gramsPerCupNum : 80;
   const isPieceOrCupBatchUnit =
     recipe.batchYieldUnit === 'ถ้วย' || recipe.batchYieldUnit === 'ชิ้น';
-  const hasExplicitBatchCups =
-    isPieceOrCupBatchUnit && typeof recipe.batchYieldCups === 'number' && recipe.batchYieldCups > 0;
+  const batchYieldCupsNum = Number(recipe.batchYieldCups) || 0;
+  const hasExplicitBatchCups = isPieceOrCupBatchUnit && batchYieldCupsNum > 0;
   const yieldCups = hasExplicitBatchCups
-    ? recipe.batchYieldCups
+    ? batchYieldCupsNum
     : effectiveBatchGrams > 0 && servingGramsPerCup > 0
       ? effectiveBatchGrams / servingGramsPerCup
-      : Math.max(1, recipe.batchYieldCups || 1);
+      : Math.max(1, batchYieldCupsNum || 1);
   const servingGramsPerHalfCup =
     recipe.gramsPerHalfCup && recipe.gramsPerHalfCup > 0
       ? recipe.gramsPerHalfCup
@@ -537,12 +536,16 @@ function computeSingleEventFifo(
 
   const findRecipeForEvent = (flavorName: string): FlavorRecipe | undefined => {
     const key = normalizeFlavorKey(flavorName);
-    const snapMatch = effectiveRecipes.find((r) => normalizeFlavorKey(r.name) === key);
-    const masterMatch = state.recipes.find((r) => normalizeFlavorKey(r.name) === key);
+    const snapMatches = effectiveRecipes.filter((r) => normalizeFlavorKey(r.name) === key);
+    const snapMatch = snapMatches.find((r) => r.ingredients.length > 0) || snapMatches[0];
+    const masterMatches = state.recipes.filter((r) => normalizeFlavorKey(r.name) === key);
+    const masterMatch = masterMatches.find((r) => r.ingredients.length > 0) || masterMatches[0];
     const base = ev.isLocked
       ? snapMatch && snapMatch.ingredients.length > 0
         ? snapMatch
-        : snapMatch || masterMatch
+        : masterMatch && masterMatch.ingredients.length > 0
+          ? masterMatch
+          : snapMatch || masterMatch
       : masterMatch && masterMatch.ingredients.length > 0
         ? masterMatch
         : snapMatch || masterMatch;
