@@ -2969,8 +2969,6 @@ const isBatchCollapsed = collapsedBatches[batch.id];
                   <tr className="border-b-2 border-[#eae3cf] text-xs text-[#6b8799] uppercase">
                     <th className="py-2.5 px-3">สินค้า (Flavor)</th>
                     <th className="py-2.5 px-3">หมวด</th>
-                    <th className="py-2.5 px-3 text-center">สั่งเดี่ยว (1 ชิ้น)</th>
-                    <th className="py-2.5 px-3 text-center">สั่งคู่ (2 ชิ้น)</th>
                     <th className="py-2.5 px-3 text-right">เทียบเท่าถ้วยเต็ม</th>
                     <th className="py-2.5 px-3 text-right">ยอดขายรสนี้</th>
                     <th className="py-2.5 px-3 text-right">ต้นทุนวัตถุดิบ</th>
@@ -2991,12 +2989,6 @@ const isBatchCollapsed = collapsedBatches[batch.id];
                           <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-[#90d4ec]/30 text-[#0d3a57]">
                             {fl.category}
                           </span>
-                        </td>
-                        <td className="py-2.5 px-3 text-center font-semibold">
-                          {fl.fullScoopCount} ชิ้น
-                        </td>
-                        <td className="py-2.5 px-3 text-center font-semibold">
-                          {fl.halfScoopCount} ครั้ง
                         </td>
                         <td className="py-2.5 px-3 text-right font-bold text-[#118cd1]">
                           {fl.equivalentFullCups.toFixed(1)} ชิ้น
