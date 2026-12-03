@@ -904,7 +904,7 @@ export const SettingsView: React.FC<Props> = ({
                     required
                     value={shopName}
                     onChange={(e) => setShopName(e.target.value)}
-                    placeholder="เช่น REFV Gelato, BoothBook Cafe"
+                    placeholder="เช่น BoothBook Cafe, ร้านกาแฟสด"
                     className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border-2 border-[#eae3cf] bg-white text-sm font-bold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
                   />
                 </div>

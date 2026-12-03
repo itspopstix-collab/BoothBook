@@ -73,9 +73,9 @@ export interface PurchasedPackageState {
   activatedAt: string;
 }
 
-const DEFAULT_REFV_PACKAGE: PurchasedPackageState = {
+const DEFAULT_PACKAGE: PurchasedPackageState = {
   boothId: 'day-30',
-  boothLabel: 'REFV Unlimited',
+  boothLabel: 'BoothBook Unlimited',
   boothQuota: 365,
   storageId: 'gsheet-unlimited',
   storageProvider: 'Google Sheets',
@@ -88,15 +88,17 @@ const DEFAULT_REFV_PACKAGE: PurchasedPackageState = {
 export function loadPurchasedPackage(): PurchasedPackageState | null {
   try {
     const raw = localStorage.getItem(DAY_QUOTA_STORAGE_KEY);
-    if (!raw) return DEFAULT_REFV_PACKAGE;
+    if (!raw) return DEFAULT_PACKAGE;
     const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return DEFAULT_REFV_PACKAGE;
+    if (!parsed || typeof parsed !== 'object') return DEFAULT_PACKAGE;
     return {
       ...parsed,
+      boothLabel:
+        parsed.boothLabel === 'REFV Unlimited' ? 'BoothBook Unlimited' : parsed.boothLabel,
       boothQuota: typeof parsed.boothQuota === 'number' && parsed.boothQuota > 0 ? parsed.boothQuota : 365,
     };
   } catch {
-    return DEFAULT_REFV_PACKAGE;
+    return DEFAULT_PACKAGE;
   }
 }
 

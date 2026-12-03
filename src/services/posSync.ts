@@ -270,7 +270,7 @@ export async function fetchAllPosSalesFromCloud(
               });
             });
           }
-          return { sales: rows, source: 'REFV POS Apps Script (?mode=report)' };
+          return { sales: rows, source: 'BoothBook POS Apps Script (?mode=report)' };
         }
       }
     } catch {
