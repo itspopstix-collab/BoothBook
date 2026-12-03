@@ -3122,6 +3122,7 @@ export function createInitialSeedState(): AppDatabaseState {
       shopName: 'BoothBook',
       branchName: 'สาขาหลัก',
       promptPayNumber: '',
+      priceCategories: [],
     },
     categories: [],
     packagingItems: [],

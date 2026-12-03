@@ -26,7 +26,7 @@ export const DEFAULT_PRICE_CATEGORIES = [
 export function getEffectivePriceCategories<T extends { id: string; name: string; singlePrice: number; halfPrice?: number }>(
   priceCategories?: T[]
 ): { id: string; name: string; singlePrice: number; halfPrice?: number }[] {
-  return priceCategories !== undefined ? priceCategories : DEFAULT_PRICE_CATEGORIES;
+  return Array.isArray(priceCategories) ? priceCategories : [];
 }
 
 export function getRecipeSellingPrice(recipe?: FlavorRecipe | null): number {
