@@ -2509,15 +2509,6 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                                       </span>
                                     </div>
                                   </div>
-
-                                  {/* Bar container */}
-                                  <div className="w-full bg-[#eae3cf]/60 h-3 rounded-full overflow-hidden flex">
-                                    <div
-                                      className={`h-full ${barColor} rounded-full transition-all duration-500`}
-                                      style={{ width: `${Math.min(100, Math.max(4, pct))}%` }}
-                                      title={`${vg.vendor}: ${vg.grams.toLocaleString()} g (${pct.toFixed(1)}%) — ${formatBaht(vg.totalCost)}`}
-                                    />
-                                  </div>
                                 </div>
                               );
                             })}
