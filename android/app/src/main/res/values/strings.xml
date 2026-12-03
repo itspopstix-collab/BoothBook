@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">BoothBook</string>
+    <string name="title_activity_main">BoothBook</string>
+    <string name="package_name">com.boothbook.app</string>
+    <string name="custom_url_scheme">com.boothbook.app</string>
+</resources>

@@ -1,5 +1,5 @@
 import { AppDatabaseState, PosSaleRow } from '../types';
-import { isNativeIosApp } from './nativeStorage';
+import { isNativeApp, isNativeIosApp } from './nativeStorage';
 
 const GOOGLE_CLIENT_ID_KEY = 'boothbook_google_client_id';
 const GOOGLE_IOS_CLIENT_ID_KEY = 'boothbook_google_ios_client_id';
@@ -109,10 +109,11 @@ export async function requestGoogleAccessToken(
     );
   }
 
-  // บนแอป iOS Native: ใช้ @capgo/capacitor-social-login (ASWebAuthenticationSession) แทน Web Popup ที่ Google บล็อกใน WKWebView
-  if (isNativeIosApp()) {
+  // บนแอป Native (iOS / Android): ใช้ @capgo/capacitor-social-login แทน Web Popup ที่ Google บล็อกใน WebView
+  if (isNativeApp()) {
+    const isIos = isNativeIosApp();
     const iosClientId = getGoogleIosClientId();
-    if (!iosClientId) {
+    if (isIos && !iosClientId) {
       throw new Error(
         'ยังไม่ได้ตั้งค่า Google iOS Client ID (VITE_GOOGLE_IOS_CLIENT_ID) ในโปรเจกต์ iOS — กรุณาสร้าง iOS OAuth Client ID ใน Google Cloud Console (Bundle ID: com.boothbook.app)'
       );
@@ -120,7 +121,7 @@ export async function requestGoogleAccessToken(
     const { SocialLogin } = await import('@capgo/capacitor-social-login');
     await SocialLogin.initialize({
       google: {
-        iOSClientId: iosClientId,
+        ...(isIos ? { iOSClientId: iosClientId } : {}),
         webClientId: trimmedClientId,
       },
     });
@@ -137,7 +138,7 @@ export async function requestGoogleAccessToken(
     const accessToken: string = resObj?.accessToken?.token || '';
     const email: string | undefined = resObj?.profile?.email;
     if (!accessToken) {
-      throw new Error('ไม่ได้รับ Access Token จาก Google บน iOS');
+      throw new Error('ไม่ได้รับ Access Token จาก Google บนแอปมือถือ');
     }
     saveCachedGoogleToken({
       accessToken,

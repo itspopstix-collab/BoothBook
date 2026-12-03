@@ -10,7 +10,7 @@ import { fetchAllPosSalesFromCloud } from '../services/posSync';
 import {
   clearAllLocalAppData,
   getStorageEngineLabel,
-  isNativeIosApp,
+  isNativeApp,
 } from '../services/nativeStorage';
 import {
   AppThemeId,
@@ -407,7 +407,7 @@ export const SettingsView: React.FC<Props> = ({
   const [testing, setTesting] = useState(false);
 
   // Export / Import Master Data และ Full Backup สำหรับย้ายเครื่อง
-  const isNativeIos = isNativeIosApp();
+  const isNativeIos = isNativeApp();
   const masterFileInputRef = useRef<HTMLInputElement>(null);
   const fullBackupFileInputRef = useRef<HTMLInputElement>(null);
   const [showDeleteAccountModal, setShowDeleteAccountModal] = useState(false);
