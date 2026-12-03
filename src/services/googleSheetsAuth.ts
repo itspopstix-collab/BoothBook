@@ -1,10 +1,31 @@
 import { AppDatabaseState, PosSaleRow } from '../types';
+import { isNativeIosApp } from './nativeStorage';
 
 const GOOGLE_CLIENT_ID_KEY = 'boothbook_google_client_id';
+const GOOGLE_IOS_CLIENT_ID_KEY = 'boothbook_google_ios_client_id';
 const GOOGLE_TOKEN_KEY = 'boothbook_google_oauth_token';
 const DEFAULT_GOOGLE_CLIENT_ID =
   ((import.meta as any).env?.VITE_GOOGLE_CLIENT_ID as string | undefined) ||
   '499600452641-a1crt8jlkncuq97glh72bhq8c7r8h2ne.apps.googleusercontent.com';
+const DEFAULT_GOOGLE_IOS_CLIENT_ID =
+  ((import.meta as any).env?.VITE_GOOGLE_IOS_CLIENT_ID as string | undefined) || '';
+
+export function getGoogleIosClientId(): string {
+  if (DEFAULT_GOOGLE_IOS_CLIENT_ID.trim()) return DEFAULT_GOOGLE_IOS_CLIENT_ID.trim();
+  try {
+    return (localStorage.getItem(GOOGLE_IOS_CLIENT_ID_KEY) || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+export function saveGoogleIosClientId(clientId: string): void {
+  try {
+    localStorage.setItem(GOOGLE_IOS_CLIENT_ID_KEY, clientId.trim());
+  } catch {
+    // ignore
+  }
+}
 
 const SCOPES =
   'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email';
@@ -86,6 +107,44 @@ export async function requestGoogleAccessToken(
     throw new Error(
       'ยังไม่ได้ตั้งค่า Google OAuth Client ID ของแอป (กรุณาใส่ในช่องตั้งค่า Google Client ID ด้านล่าง)'
     );
+  }
+
+  // บนแอป iOS Native: ใช้ @capgo/capacitor-social-login (ASWebAuthenticationSession) แทน Web Popup ที่ Google บล็อกใน WKWebView
+  if (isNativeIosApp()) {
+    const iosClientId = getGoogleIosClientId();
+    if (!iosClientId) {
+      throw new Error(
+        'ยังไม่ได้ตั้งค่า Google iOS Client ID (VITE_GOOGLE_IOS_CLIENT_ID) ในโปรเจกต์ iOS — กรุณาสร้าง iOS OAuth Client ID ใน Google Cloud Console (Bundle ID: com.boothbook.app)'
+      );
+    }
+    const { SocialLogin } = await import('@capgo/capacitor-social-login');
+    await SocialLogin.initialize({
+      google: {
+        iOSClientId: iosClientId,
+        webClientId: trimmedClientId,
+      },
+    });
+    const loginRes = await SocialLogin.login({
+      provider: 'google',
+      options: {
+        scopes: [
+          'https://www.googleapis.com/auth/drive.file',
+          'https://www.googleapis.com/auth/userinfo.email',
+        ],
+      },
+    });
+    const resObj = loginRes?.result as any;
+    const accessToken: string = resObj?.accessToken?.token || '';
+    const email: string | undefined = resObj?.profile?.email;
+    if (!accessToken) {
+      throw new Error('ไม่ได้รับ Access Token จาก Google บน iOS');
+    }
+    saveCachedGoogleToken({
+      accessToken,
+      expiresAt: Date.now() + 3500 * 1000,
+      email,
+    });
+    return { accessToken, email };
   }
 
   const g = (window as any).google;

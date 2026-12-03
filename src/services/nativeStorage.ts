@@ -14,6 +14,14 @@ export function isNativeApp(): boolean {
   }
 }
 
+export function isNativeIosApp(): boolean {
+  try {
+    return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios';
+  } catch {
+    return false;
+  }
+}
+
 export function isOpfsSupported(): boolean {
   try {
     return (
@@ -295,4 +303,28 @@ export async function removePersistedKey(key: string): Promise<void> {
   }
 
   await Promise.all([opfsRemove(key), idbRemove(key)]);
+}
+
+/**
+ * ล้างข้อมูลบัญชีและข้อมูลแอปทั้งหมดในเครื่อง (รองรับ Apple App Store Guideline 5.1.1(v) Account Deletion)
+ */
+export async function clearAllLocalAppData(): Promise<void> {
+  const keysToClear = [
+    'refv_stock_boothbook_db_v2',
+    'boothbook_active_user_v1',
+    'boothbook_logged_out_v1',
+    'boothbook_local_updated_at_v1',
+    'boothbook_cloud_synced_at_v1',
+    'boothbook_google_oauth_token',
+    'boothbook_day_quota_v1',
+    'boothbook_theme_v1',
+    'boothbook_custom_palette_css_v1',
+    'boothbook_offline_sync_queue_v1',
+  ];
+  await Promise.all(keysToClear.map((k) => removePersistedKey(k)));
+  try {
+    localStorage.clear();
+  } catch {
+    // ignore
+  }
 }

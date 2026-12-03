@@ -66,5 +66,9 @@
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>BoothBook ต้องการเข้าถึงคลังรูปภาพเพื่ออัปโหลดโลโก้ร้านค้าและรูปภาพสินค้าในเมนู POS</string>
+	<key>NSCameraUsageDescription</key>
+	<string>BoothBook ต้องการเข้าถึงกล้องถ่ายรูปเพื่อถ่ายภาพโลโก้ร้านค้าและรูปภาพสินค้าในเมนู POS</string>
 </dict>
 </plist>

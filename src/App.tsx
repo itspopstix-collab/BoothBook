@@ -474,7 +474,7 @@ export const App: React.FC<{
       {/* Right Content Wrapper */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Mobile Top Bar */}
-        <header className="lg:hidden sticky top-0 z-30 bg-[#fef9ec]/95 backdrop-blur-md border-b border-[#eae3cf] px-4 py-3 flex items-center justify-between gap-3">
+        <header className="lg:hidden sticky top-0 z-30 bg-[#fef9ec]/95 backdrop-blur-md border-b border-[#eae3cf] px-4 pb-3 safe-area-top flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"

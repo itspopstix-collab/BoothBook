@@ -7,7 +7,11 @@ import {
   SavedColorPattern,
 } from '../types';
 import { fetchAllPosSalesFromCloud } from '../services/posSync';
-import { getStorageEngineLabel } from '../services/nativeStorage';
+import {
+  clearAllLocalAppData,
+  getStorageEngineLabel,
+  isNativeIosApp,
+} from '../services/nativeStorage';
 import {
   AppThemeId,
   DEFAULT_CUSTOM_PALETTE,
@@ -402,12 +406,94 @@ export const SettingsView: React.FC<Props> = ({
   const [testStatus, setTestStatus] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
   const [testing, setTesting] = useState(false);
 
-  // Export / Import Master Data สำหรับย้ายเครื่อง
+  // Export / Import Master Data และ Full Backup สำหรับย้ายเครื่อง
+  const isNativeIos = isNativeIosApp();
   const masterFileInputRef = useRef<HTMLInputElement>(null);
+  const fullBackupFileInputRef = useRef<HTMLInputElement>(null);
+  const [showDeleteAccountModal, setShowDeleteAccountModal] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [masterTransferNotice, setMasterTransferNotice] = useState<{
     type: 'ok' | 'err';
     msg: string;
   } | null>(null);
+
+  const handleExportFullBackup = () => {
+    const payload = {
+      type: 'boothbook-full-backup',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      data: state,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const dateTag = new Date().toISOString().slice(0, 10);
+    a.download = `boothbook-full-backup-${dateTag}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    const totalBills = (state.events || []).reduce((s, ev) => s + (ev.posSales?.length || 0), 0);
+    setMasterTransferNotice({
+      type: 'ok',
+      msg: `สำรองข้อมูลทั้งหมดเรียบร้อย (${state.recipes.length} เมนู, ${state.events.length} บูธ, ${totalBills} บิลขาย POS)`,
+    });
+  };
+
+  const handleImportFullBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const data = parsed?.type === 'boothbook-full-backup' && parsed?.data ? parsed.data : parsed;
+      if (!data || typeof data !== 'object' || (!Array.isArray(data.recipes) && !Array.isArray(data.events))) {
+        throw new Error('ไฟล์ไม่ถูกต้อง กรุณาเลือกไฟล์ Full Backup (.json) ที่ส่งออกจาก BoothBook');
+      }
+      const eventsCount = Array.isArray(data.events) ? data.events.length : 0;
+      const billsCount = Array.isArray(data.events)
+        ? data.events.reduce((s: number, ev: any) => s + (ev?.posSales?.length || 0), 0)
+        : 0;
+      const recipesCount = Array.isArray(data.recipes) ? data.recipes.length : 0;
+      const confirmed = window.confirm(
+        `ต้องการกู้คืนข้อมูลทั้งหมด (Master Data + Transactions) จากไฟล์นี้ใช่หรือไม่?\n` +
+          `• เมนู/สูตร: ${recipesCount} รายการ\n` +
+          `• งานออกบูธ: ${eventsCount} บูธ (${billsCount} บิลขาย POS)\n` +
+          `(ข้อมูลทั้งหมดในเครื่องนี้จะถูกแทนที่ด้วยข้อมูลจากไฟล์)`
+      );
+      if (!confirmed) return;
+
+      onUpdateState(() => data as AppDatabaseState);
+      if (data.settings?.shopName) setShopName(data.settings.shopName);
+      if (data.settings?.branchName) setBranchName(data.settings.branchName);
+      if (typeof data.settings?.promptPayNumber === 'string') {
+        setPromptPayNumber(data.settings.promptPayNumber);
+      }
+      setMasterTransferNotice({
+        type: 'ok',
+        msg: `กู้คืนข้อมูลทั้งหมดสำเร็จ! (${recipesCount} เมนู, ${eventsCount} บูธ, ${billsCount} บิลขาย POS)`,
+      });
+    } catch (err: any) {
+      setMasterTransferNotice({
+        type: 'err',
+        msg: err?.message || 'ไม่สามารถอ่านไฟล์ Full Backup ได้',
+      });
+    }
+  };
+
+  const handleConfirmDeleteAccount = async () => {
+    setDeletingAccount(true);
+    try {
+      await clearAllLocalAppData();
+      window.location.reload();
+    } catch {
+      setDeletingAccount(false);
+    }
+  };
 
   const handleExportMasterData = () => {
     const payload = {
@@ -1421,14 +1507,16 @@ export const SettingsView: React.FC<Props> = ({
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowPackageModal(true)}
-            className="shrink-0 inline-flex items-center justify-center gap-2 bg-amber-400 hover:bg-amber-300 text-[#0d3a57] font-black px-5 py-3 rounded-xl text-sm shadow-lg transition active:scale-95 cursor-pointer"
-          >
-            <Sparkles className="w-4 h-4" />
-            เลือกแพ็กเกจ / อัปเกรด
-          </button>
+          {!isNativeIos && (
+            <button
+              type="button"
+              onClick={() => setShowPackageModal(true)}
+              className="shrink-0 inline-flex items-center justify-center gap-2 bg-amber-400 hover:bg-amber-300 text-[#0d3a57] font-black px-5 py-3 rounded-xl text-sm shadow-lg transition active:scale-95 cursor-pointer"
+            >
+              <Sparkles className="w-4 h-4" />
+              เลือกแพ็กเกจ / อัปเกรด
+            </button>
+          )}
         </div>
       ) : (
         <div className="bg-gradient-to-r from-emerald-900 via-teal-800 to-[#0d3a57] rounded-2xl p-5 sm:p-6 shadow-md text-white space-y-4">
@@ -1448,16 +1536,18 @@ export const SettingsView: React.FC<Props> = ({
               </h2>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setShowPackageModal(true)}
-                className="inline-flex items-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-[#0d3a57] font-black px-4 py-2 rounded-xl text-xs shadow transition cursor-pointer"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                ซื้อวันเพิ่ม
-              </button>
-            </div>
+            {!isNativeIos && (
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowPackageModal(true)}
+                  className="inline-flex items-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-[#0d3a57] font-black px-4 py-2 rounded-xl text-xs shadow transition cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  ซื้อวันเพิ่ม
+                </button>
+              </div>
+            )}
           </div>
 
           {/* แถบแสดงสิทธิ์คงเหลือ */}
@@ -1927,11 +2017,36 @@ export const SettingsView: React.FC<Props> = ({
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
-            onClick={handleExportMasterData}
+            onClick={handleExportFullBackup}
             className="inline-flex items-center gap-2 bg-[#118cd1] hover:bg-[#0e76b2] text-white font-bold px-4 py-2.5 rounded-xl text-xs shadow-sm transition cursor-pointer"
           >
             <Download className="w-4 h-4" />
-            ดาวน์โหลด Master Data (.json)
+            สำรองข้อมูลทั้งหมด (Full Backup .json)
+          </button>
+
+          <input
+            ref={fullBackupFileInputRef}
+            type="file"
+            accept=".json,application/json"
+            onChange={handleImportFullBackup}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={() => fullBackupFileInputRef.current?.click()}
+            className="inline-flex items-center gap-2 bg-[#fef9ec] hover:bg-[#e8f5fd] text-[#0d3a57] border border-[#eae3cf] font-extrabold px-4 py-2.5 rounded-xl text-xs transition cursor-pointer"
+          >
+            <Upload className="w-4 h-4 text-[#118cd1]" />
+            กู้คืนข้อมูลทั้งหมดจากไฟล์
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportMasterData}
+            className="inline-flex items-center gap-2 bg-white hover:bg-[#fef9ec] text-[#0d3a57] border border-[#eae3cf] font-bold px-4 py-2.5 rounded-xl text-xs transition cursor-pointer"
+          >
+            <Download className="w-4 h-4 text-[#6b8799]" />
+            ส่งออกเฉพาะ Master Data (.json)
           </button>
 
           <input
@@ -1944,10 +2059,10 @@ export const SettingsView: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => masterFileInputRef.current?.click()}
-            className="inline-flex items-center gap-2 bg-[#fef9ec] hover:bg-[#e8f5fd] text-[#0d3a57] border border-[#eae3cf] font-extrabold px-4 py-2.5 rounded-xl text-xs transition cursor-pointer"
+            className="inline-flex items-center gap-2 bg-white hover:bg-[#fef9ec] text-[#0d3a57] border border-[#eae3cf] font-bold px-4 py-2.5 rounded-xl text-xs transition cursor-pointer"
           >
-            <Upload className="w-4 h-4 text-[#118cd1]" />
-            อัปโหลด Master Data จากไฟล์
+            <Upload className="w-4 h-4 text-[#6b8799]" />
+            นำเข้าเฉพาะ Master Data
           </button>
         </div>
 
@@ -1968,6 +2083,90 @@ export const SettingsView: React.FC<Props> = ({
           </div>
         )}
       </div>
+
+      {/* ความเป็นส่วนตัวและการจัดการบัญชี (Privacy Policy & Delete Account) */}
+      <div className="bg-white rounded-2xl p-6 shadow-sm border border-[#eae3cf] space-y-4">
+        <div className="flex items-start gap-2.5">
+          <ShieldCheck className="w-5 h-5 text-[#118cd1] shrink-0 mt-0.5" />
+          <div>
+            <h2 className="text-lg font-extrabold text-[#0d3a57]">
+              ความเป็นส่วนตัวและการจัดการบัญชี
+            </h2>
+            <p className="text-xs text-[#6b8799] mt-0.5">
+              ข้อมูลบัญชีและรายการขายทั้งหมดถูกเก็บไว้ในเครื่องของคุณ (และบน Google Sheet / Supabase ส่วนตัวของคุณหากเชื่อมต่อไว้) ไม่มีการส่งข้อมูลติดตามผู้ใช้ไปยังบุคคลที่สาม
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <a
+            href="./privacy.html"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 bg-[#fef9ec] hover:bg-[#e8f5fd] text-[#0d3a57] border border-[#eae3cf] font-bold px-4 py-2.5 rounded-xl text-xs transition"
+          >
+            <ExternalLink className="w-4 h-4 text-[#118cd1]" />
+            นโยบายความเป็นส่วนตัว (Privacy Policy)
+          </a>
+
+          <button
+            type="button"
+            onClick={() => setShowDeleteAccountModal(true)}
+            className="inline-flex items-center gap-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-extrabold px-4 py-2.5 rounded-xl text-xs transition cursor-pointer"
+          >
+            <Trash2 className="w-4 h-4" />
+            ลบบัญชีและล้างข้อมูลในเครื่อง (Delete Account)
+          </button>
+        </div>
+      </div>
+
+      {/* Modal ยืนยันการลบบัญชีและล้างข้อมูลทั้งหมดในเครื่อง */}
+      {showDeleteAccountModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          onClick={() => !deletingAccount && setShowDeleteAccountModal(false)}
+        >
+          <div
+            className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl border border-[#eae3cf] space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="space-y-1.5">
+                <h3 className="text-base font-extrabold text-[#0d3a57]">
+                  ยืนยันการลบบัญชีและล้างข้อมูล
+                </h3>
+                <p className="text-xs text-[#4a6678] leading-relaxed">
+                  การดำเนินการนี้จะ<b>ลบบัญชีผู้ใช้งาน รหัสผ่าน และข้อมูลร้านทั้งหมดที่เก็บไว้ในเครื่องนี้</b>อย่างถาวร และพากลับไปหน้าตั้งค่าเริ่มต้นใหม่
+                </p>
+                <p className="text-[11px] text-[#6b8799]">
+                  (ไฟล์ Google Sheet ใน Google Drive ส่วนตัวของคุณจะไม่ถูกลบ)
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={deletingAccount}
+                onClick={() => setShowDeleteAccountModal(false)}
+                className="px-4 py-2 rounded-xl font-bold text-xs text-[#6b8799] hover:bg-slate-100 cursor-pointer"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="button"
+                disabled={deletingAccount}
+                onClick={handleConfirmDeleteAccount}
+                className="px-4 py-2 rounded-xl font-extrabold text-xs bg-rose-600 hover:bg-rose-700 text-white cursor-pointer disabled:opacity-60"
+              >
+                {deletingAccount ? 'กำลังลบ...' : 'ยืนยันลบบัญชีถาวร'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal เลือกแพ็กเกจ (UI Preview) */}
       {showPackageModal && (
