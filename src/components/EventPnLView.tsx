@@ -2329,17 +2329,15 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                 <span className="text-sm font-extrabold text-[#118cd1]">
                   รวมต้นทุนวัตถุดิบ: {formatBaht(pnl.totalIngredientCost)}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setIsIngredientVendorExpanded(!isIngredientVendorExpanded)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs bg-[#fef9ec] hover:bg-[#eae3cf]/60 border border-[#eae3cf] text-[#0d3a57] transition cursor-pointer"
-                >
-                  <span>
-                    {isIngredientVendorExpanded
-                      ? 'ย่อรายการ ▲'
-                      : `ขยายดูรายการ (${pnl.ingredientUsages.length}) ▼`}
-                  </span>
-                </button>
+                {isIngredientVendorExpanded && (
+                  <button
+                    type="button"
+                    onClick={() => setIsIngredientVendorExpanded(false)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs bg-[#fef9ec] hover:bg-[#eae3cf]/60 border border-[#eae3cf] text-[#0d3a57] transition cursor-pointer"
+                  >
+                    <span>ย่อรายการ ▲</span>
+                  </button>
+                )}
               </div>
             </div>
 
