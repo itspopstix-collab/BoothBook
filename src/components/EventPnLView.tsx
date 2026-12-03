@@ -2323,9 +2323,6 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                     {pnl.ingredientUsages.length} รายการ
                   </span>
                 </h3>
-                <p className="text-xs text-[#6b8799] mt-0.5">
-                  แผนภูมิแท่งแสดงสัดส่วนปริมาณกรัม (g) และต้นทุนที่ดึงใช้จริงจากแต่ละ Vendor ในบูธนี้
-                </p>
               </div>
 
               <div className="flex items-center gap-2.5 self-start sm:self-auto">
@@ -2337,11 +2334,10 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                   onClick={() => setIsIngredientVendorExpanded(!isIngredientVendorExpanded)}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs bg-[#fef9ec] hover:bg-[#eae3cf]/60 border border-[#eae3cf] text-[#0d3a57] transition cursor-pointer"
                 >
-                  <BarChart3 className="w-3.5 h-3.5 text-[#118cd1]" />
                   <span>
                     {isIngredientVendorExpanded
-                      ? 'ย่อแผนภูมิ ▲'
-                      : `ขยายดูแผนภูมิแท่ง (${pnl.ingredientUsages.length}) ▼`}
+                      ? 'ย่อรายการ ▲'
+                      : `ขยายดูรายการ (${pnl.ingredientUsages.length}) ▼`}
                   </span>
                 </button>
               </div>
@@ -2368,7 +2364,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                   </span>
                 </div>
                 <span className="text-xs font-bold text-[#118cd1] group-hover:underline flex items-center gap-1 shrink-0">
-                  ขยายดูแผนภูมิ <ChevronDown className="w-3.5 h-3.5" />
+                  ขยายดูรายการ <ChevronDown className="w-3.5 h-3.5" />
                 </span>
               </div>
             )}
@@ -2381,7 +2377,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                     ยังไม่มีรายการวัตถุดิบที่คำนวณในบูธนี้
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                     {pnl.ingredientUsages.map((u) => {
                       // จัดกลุ่ม slices ตาม Vendor
                       const vendorGroups = new Map<
@@ -2440,16 +2436,16 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                       return (
                         <div
                           key={u.ingredientId}
-                          className="bg-[#fef9ec] rounded-2xl p-4 border border-[#eae3cf] shadow-xs flex flex-col justify-between space-y-3"
+                          className="bg-[#fef9ec] rounded-2xl p-3.5 border border-[#eae3cf] shadow-xs flex flex-col gap-2.5"
                         >
                           {/* Card Header */}
-                          <div className="flex items-start justify-between gap-2 border-b border-[#eae3cf]/60 pb-2.5">
-                            <div>
+                          <div className="flex items-start justify-between gap-2 border-b border-[#eae3cf]/70 pb-2">
+                            <div className="min-w-0">
                               <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="font-extrabold text-sm text-[#0d3a57]">
+                                <span className="font-extrabold text-sm text-[#0d3a57] break-words">
                                   {u.ingredientName}
                                 </span>
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#118cd1]/15 text-[#118cd1]">
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#118cd1]/15 text-[#118cd1] shrink-0">
                                   {vendorList.length} Vendor
                                 </span>
                               </div>
@@ -2479,34 +2475,37 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                             </div>
                           </div>
 
-                          {/* แผนภูมิแท่ง: แสดง 1 แท่งต่อ 1 Vendor */}
-                          <div className="space-y-2.5">
+                          {/* รายการ Vendor ที่ใช้ในการ์ดวัตถุดิบนี้ */}
+                          <div className="space-y-1.5">
                             {vendorList.map((vg, vIdx) => {
                               const pct = u.totalGramsNeeded > 0 ? (vg.grams / u.totalGramsNeeded) * 100 : 100;
-                              const barColor = barPalette[vIdx % barPalette.length];
+                              const dotColor = barPalette[vIdx % barPalette.length];
 
                               return (
-                                <div key={vg.vendor} className="space-y-1">
-                                  <div className="flex items-center justify-between text-xs gap-2">
-                                    <div className="font-bold text-[#0d3a57] flex items-center gap-1.5 truncate">
-                                      <span className={`w-2.5 h-2.5 rounded-full ${barColor} shrink-0`} />
+                                <div
+                                  key={vg.vendor}
+                                  className="bg-white rounded-xl border border-[#eae3cf] px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                                >
+                                  <div className="min-w-0">
+                                    <div className="font-bold text-[#0d3a57] flex items-center gap-1.5">
+                                      <span className={`w-2 h-2 rounded-full ${dotColor} shrink-0`} />
                                       <span className="truncate">{vg.vendor}</span>
-                                      {vg.lotDates.length > 0 && (
-                                        <span className="text-[10px] text-[#6b8799] font-normal truncate">
-                                          ({vg.lotDates.join(', ')})
-                                        </span>
-                                      )}
                                     </div>
-                                    <div className="text-right shrink-0 text-xs">
+                                    {vg.lotDates.length > 0 && (
+                                      <div className="text-[10px] text-[#6b8799] pl-3.5 truncate">
+                                        {vg.lotDates.join(', ')}
+                                      </div>
+                                    )}
+                                  </div>
+                                  <div className="text-right shrink-0">
+                                    <div className="font-extrabold text-rose-700">
+                                      {formatBaht(vg.totalCost)}
+                                    </div>
+                                    <div className="text-[11px] text-[#6b8799]">
                                       <b className="text-[#0d3a57]">
                                         {vg.grams.toLocaleString(undefined, { maximumFractionDigits: 1 })} g
-                                      </b>
-                                      <span className="text-[#6b8799] text-[11px] ml-1">
-                                        ({pct.toFixed(0)}%)
-                                      </span>
-                                      <span className="text-rose-700 font-extrabold ml-1.5">
-                                        · {formatBaht(vg.totalCost)}
-                                      </span>
+                                      </b>{' '}
+                                      ({pct.toFixed(0)}%)
                                     </div>
                                   </div>
                                 </div>
