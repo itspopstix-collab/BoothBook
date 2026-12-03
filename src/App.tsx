@@ -20,6 +20,11 @@ import { PriceGroupView } from './components/PriceGroupView';
 import { SettingsView } from './components/SettingsView';
 import { PosCashierView } from './components/PosCashierView';
 import { signOut } from './services/supabase';
+import {
+  getCachedGoogleToken,
+  getGoogleClientId,
+  requestGoogleAccessToken,
+} from './services/googleSheetsAuth';
 import { applyAppTheme, getSavedThemeId } from './services/themes';
 import {
   flushOfflineSyncQueue,
@@ -251,9 +256,23 @@ export const App: React.FC<{
     });
   };
 
+  const ensureGoogleOAuthTokenIfNeeded = async () => {
+    const usesGoogleOAuth =
+      getActiveBackend(state.settings) === 'google_sheets' &&
+      Boolean((state.settings.sheetId || '').trim()) &&
+      !(state.settings.appsScriptUrl || '').trim();
+    if (usesGoogleOAuth && !getCachedGoogleToken()) {
+      const clientId = getGoogleClientId(state.settings.googleClientId);
+      if (clientId) {
+        await requestGoogleAccessToken(clientId, true);
+      }
+    }
+  };
+
   const handleManualCloudPush = async () => {
     setCloudBusy(true);
     try {
+      await ensureGoogleOAuthTokenIfNeeded();
       const ok = await pushDatabaseToGoogleSheets(state);
       const t = new Date().toLocaleTimeString('th-TH');
       setSyncStatus({
@@ -264,6 +283,14 @@ export const App: React.FC<{
           ? `ส่งข้อมูลทั้งหมดขึ้น Google Sheets สำเร็จ (${t})`
           : `บันทึกข้อมูลในเครื่องแล้ว (${t})`,
       });
+    } catch (err: any) {
+      const t = new Date().toLocaleTimeString('th-TH');
+      setSyncStatus({
+        diskSaved: true,
+        cloudSynced: false,
+        lastSavedAt: t,
+        message: err?.message || `ไม่สามารถซิงค์ขึ้น Google Sheets ได้ (${t})`,
+      });
     } finally {
       setCloudBusy(false);
     }
@@ -272,10 +299,12 @@ export const App: React.FC<{
   const handleManualCloudPull = async () => {
     setCloudBusy(true);
     try {
+      await ensureGoogleOAuthTokenIfNeeded();
       const cloudState = await pullDatabaseFromGoogleSheets(state.settings);
       const t = new Date().toLocaleTimeString('th-TH');
       if (cloudState) {
         setState(cloudState);
+        saveLocalStateOnly(cloudState);
         setSyncStatus({
           diskSaved: true,
           cloudSynced: true,
@@ -283,6 +312,14 @@ export const App: React.FC<{
           message: `ดึงข้อมูลล่าสุดจาก Google Sheets สำเร็จ (${t})`,
         });
       }
+    } catch (err: any) {
+      const t = new Date().toLocaleTimeString('th-TH');
+      setSyncStatus({
+        diskSaved: true,
+        cloudSynced: false,
+        lastSavedAt: t,
+        message: err?.message || `ไม่สามารถดึงข้อมูลจาก Google Sheets ได้ (${t})`,
+      });
     } finally {
       setCloudBusy(false);
     }
