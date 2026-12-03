@@ -473,6 +473,11 @@ export const SettingsView: React.FC<Props> = ({
       if (typeof data.settings?.promptPayNumber === 'string') {
         setPromptPayNumber(data.settings.promptPayNumber);
       }
+      if (typeof data.settings?.sheetId === 'string') setSheetId(data.settings.sheetId);
+      if (typeof data.settings?.appsScriptUrl === 'string') {
+        setAppsScriptUrl(data.settings.appsScriptUrl);
+      }
+      if (data.settings?.storageBackend) setStorageBackend(data.settings.storageBackend);
       setMasterTransferNotice({
         type: 'ok',
         msg: `กู้คืนข้อมูลทั้งหมดสำเร็จ! (${recipesCount} เมนู, ${eventsCount} บูธ, ${billsCount} บิลขาย POS)`,
@@ -2006,10 +2011,10 @@ export const SettingsView: React.FC<Props> = ({
           <HardDrive className="w-5 h-5 text-[#118cd1] shrink-0 mt-0.5" />
           <div>
             <h2 className="text-lg font-extrabold text-[#0d3a57]">
-              ย้ายเครื่อง / สำรองไฟล์ Master Data (.json)
+              ย้ายเครื่อง / สำรองข้อมูลทั้งหมด (.json)
             </h2>
             <p className="text-xs text-[#6b8799] mt-0.5">
-              ดาวน์โหลดข้อมูล สูตร, เมนู, รูปภาพ, วัตถุดิบ, Consumables, Price Group และ User ออกเป็นไฟล์เดียว เพื่อนำไปอัปโหลดบนเครื่องใหม่ได้ทันที
+              ดาวน์โหลดข้อมูลทั้งหมด (สูตร, เมนู, รูปภาพ, วัตถุดิบ, Consumables, Price Group, งานออกบูธ, บิล POS, การตั้งค่า และลิงก์ Google Sheet) ออกเป็นไฟล์เดียวเพื่อย้ายเครื่องหรือกู้คืนได้ทันที
             </p>
           </div>
         </div>
@@ -2038,31 +2043,6 @@ export const SettingsView: React.FC<Props> = ({
           >
             <Upload className="w-4 h-4 text-[#118cd1]" />
             กู้คืนข้อมูลทั้งหมดจากไฟล์
-          </button>
-
-          <button
-            type="button"
-            onClick={handleExportMasterData}
-            className="inline-flex items-center gap-2 bg-white hover:bg-[#fef9ec] text-[#0d3a57] border border-[#eae3cf] font-bold px-4 py-2.5 rounded-xl text-xs transition cursor-pointer"
-          >
-            <Download className="w-4 h-4 text-[#6b8799]" />
-            ส่งออกเฉพาะ Master Data (.json)
-          </button>
-
-          <input
-            ref={masterFileInputRef}
-            type="file"
-            accept=".json,application/json"
-            onChange={handleImportMasterData}
-            className="hidden"
-          />
-          <button
-            type="button"
-            onClick={() => masterFileInputRef.current?.click()}
-            className="inline-flex items-center gap-2 bg-white hover:bg-[#fef9ec] text-[#0d3a57] border border-[#eae3cf] font-bold px-4 py-2.5 rounded-xl text-xs transition cursor-pointer"
-          >
-            <Upload className="w-4 h-4 text-[#6b8799]" />
-            นำเข้าเฉพาะ Master Data
           </button>
         </div>
 
