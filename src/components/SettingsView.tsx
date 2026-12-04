@@ -1618,6 +1618,8 @@ export const SettingsView: React.FC<Props> = ({
                   editingGatewayAccount?.encryptedCredentials && editingGatewayAccount.brand === gatewayBrand
                 );
 
+                const isComingSoonBrand = gatewayBrand === 'stripe' || gatewayBrand === '2c2p';
+
                 return (
                   <form
                     onSubmit={handleSaveGatewayAccount}
@@ -1649,11 +1651,11 @@ export const SettingsView: React.FC<Props> = ({
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                         {(
                           [
-                            { id: 'beam', label: 'Beam / Bolt+' },
-                            { id: 'opn', label: 'Opn (Omise)' },
-                            { id: 'stripe', label: 'Stripe' },
-                            { id: '2c2p', label: '2C2P' },
-                          ] as { id: PaymentGatewayBrand; label: string }[]
+                            { id: 'beam', label: 'Beam / Bolt+', comingSoon: false },
+                            { id: 'opn', label: 'Opn (Omise)', comingSoon: false },
+                            { id: 'stripe', label: 'Stripe', comingSoon: true },
+                            { id: '2c2p', label: '2C2P', comingSoon: true },
+                          ] as { id: PaymentGatewayBrand; label: string; comingSoon: boolean }[]
                         ).map((item) => (
                           <button
                             key={item.id}
@@ -1663,18 +1665,40 @@ export const SettingsView: React.FC<Props> = ({
                               setSecretKeyInput('');
                               setPaymentNotice(null);
                             }}
-                            className={`px-3 py-2.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
+                            className={`px-3 py-2.5 rounded-xl border text-xs font-extrabold transition cursor-pointer flex items-center justify-center gap-1.5 ${
                               gatewayBrand === item.id
                                 ? 'bg-[#118cd1] text-white border-[#118cd1]'
                                 : 'bg-white text-[#0d3a57] border-[#eae3cf] hover:border-[#118cd1]'
                             }`}
                           >
-                            {item.label}
+                            <span>{item.label}</span>
+                            {item.comingSoon && (
+                              <span
+                                className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold ${
+                                  gatewayBrand === item.id
+                                    ? 'bg-white/20 text-white'
+                                    : 'bg-amber-100 text-amber-800'
+                                }`}
+                              >
+                                เร็วๆ นี้
+                              </span>
+                            )}
                           </button>
                         ))}
                       </div>
                     </div>
 
+                    {isComingSoonBrand ? (
+                      <div className="rounded-xl bg-white border border-dashed border-[#eae3cf] p-6 text-center space-y-1.5">
+                        <div className="text-sm font-extrabold text-[#0d3a57]">
+                          {GATEWAY_BRAND_LABELS[gatewayBrand]} — เร็วๆ นี้
+                        </div>
+                        <p className="text-xs text-[#6b8799]">
+                          กำลังเตรียมเปิดให้เชื่อมต่อเร็วๆ นี้ ปัจจุบันสามารถใช้งาน <b>Beam / Bolt+</b> และ <b>Opn (Omise)</b> ได้ทันทีครับ
+                        </p>
+                      </div>
+                    ) : (
+                    <>
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#eae3cf]">
                       <div>
                         <div className="text-sm font-extrabold text-[#0d3a57]">{meta.title}</div>
@@ -1783,7 +1807,7 @@ export const SettingsView: React.FC<Props> = ({
 
                     {/* Credentials */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {(gatewayBrand === 'beam' || gatewayBrand === '2c2p') && (
+                      {gatewayBrand === 'beam' && (
                         <div>
                           <label className="block text-xs font-bold text-[#6b8799] mb-1.5">
                             Merchant ID *
@@ -1792,30 +1816,22 @@ export const SettingsView: React.FC<Props> = ({
                             type="text"
                             value={gatewayMerchantId}
                             onChange={(e) => setGatewayMerchantId(e.target.value)}
-                            placeholder={
-                              gatewayBrand === 'beam'
-                                ? 'ดูที่มุมซ้ายบนใน Beam Lighthouse'
-                                : 'รหัส Merchant ID จาก 2C2P Portal'
-                            }
+                            placeholder="ดูที่มุมซ้ายบนใน Beam Lighthouse"
                             className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#eae3cf] bg-white text-sm font-semibold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
                           />
                         </div>
                       )}
 
-                      {(gatewayBrand === 'opn' || gatewayBrand === 'stripe') && (
+                      {gatewayBrand === 'opn' && (
                         <div>
                           <label className="block text-xs font-bold text-[#6b8799] mb-1.5">
-                            {gatewayBrand === 'opn' ? 'Public Key (pkey_...) *' : 'Publishable Key (pk_...) *'}
+                            Public Key (pkey_...) *
                           </label>
                           <input
                             type="text"
                             value={gatewayPublicKey}
                             onChange={(e) => setGatewayPublicKey(e.target.value)}
-                            placeholder={
-                              gatewayBrand === 'opn'
-                                ? 'pkey_test_... หรือ pkey_live_...'
-                                : 'pk_test_... หรือ pk_live_...'
-                            }
+                            placeholder="pkey_test_... หรือ pkey_live_..."
                             className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#eae3cf] bg-white text-sm font-semibold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
                           />
                         </div>
@@ -1897,6 +1913,8 @@ export const SettingsView: React.FC<Props> = ({
                           : 'บันทึกช่องทางนี้'}
                       </button>
                     </div>
+                    </>
+                    )}
                   </form>
                 );
               })()}
