@@ -341,20 +341,27 @@ export interface SavedColorPattern {
 }
 
 export type PaymentProviderId = 'promptpay_static' | 'gateway' | 'beam';
-export type PaymentGatewayBrand = 'beam' | 'opn' | 'bank_api' | 'custom';
+export type PaymentGatewayBrand = 'beam' | 'opn' | 'stripe' | '2c2p';
 export type BeamPaymentMode = 'bolt_terminal' | 'screen_qr';
 export type BeamEnvironment = 'sandbox' | 'production';
 
 export interface PaymentGatewayConfig {
   provider: PaymentProviderId;
   gatewayBrand?: PaymentGatewayBrand;
-  beamEnvironment?: BeamEnvironment;
+  environment?: BeamEnvironment;
   beamMode?: BeamPaymentMode;
-  beamMerchantId?: string;
-  beamApiKey?: string;
-  beamTerminalId?: string;
-  beamHmacKey?: string;
-  beamWorkerUrl?: string;
+  /** Non-secret identifier: Beam Merchant ID or 2C2P Merchant ID */
+  merchantId?: string;
+  /** Public key only (safe for browser): Opn pkey_... or Stripe pk_... */
+  publicKey?: string;
+  /** Non-secret device ID: Beam Bolt+ Terminal ID */
+  terminalId?: string;
+  /** AES-256-GCM ciphertext encrypted by Cloudflare Worker (never plaintext) */
+  encryptedCredentials?: string;
+  /** Masked last 4 characters for UI display only (e.g. ••••8f2a) */
+  keyHint?: string;
+  /** ISO timestamp when the secret key was encrypted */
+  encryptedAt?: string;
 }
 
 export interface PosConnectionSettings {
