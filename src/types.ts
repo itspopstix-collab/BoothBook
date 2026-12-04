@@ -345,10 +345,11 @@ export type PaymentGatewayBrand = 'beam' | 'opn' | 'stripe' | '2c2p';
 export type BeamPaymentMode = 'bolt_terminal' | 'screen_qr';
 export type BeamEnvironment = 'sandbox' | 'production';
 
-export interface PaymentGatewayConfig {
-  provider: PaymentProviderId;
-  gatewayBrand?: PaymentGatewayBrand;
-  environment?: BeamEnvironment;
+export interface PaymentGatewayAccount {
+  id: string;
+  label: string;
+  brand: PaymentGatewayBrand;
+  environment: BeamEnvironment;
   beamMode?: BeamPaymentMode;
   /** Non-secret identifier: Beam Merchant ID or 2C2P Merchant ID */
   merchantId?: string;
@@ -361,6 +362,24 @@ export interface PaymentGatewayConfig {
   /** Masked last 4 characters for UI display only (e.g. ••••8f2a) */
   keyHint?: string;
   /** ISO timestamp when the secret key was encrypted */
+  encryptedAt?: string;
+}
+
+export interface PaymentGatewayConfig {
+  provider: PaymentProviderId;
+  /** Multi-channel list of configured Payment Gateways / EDC terminals */
+  gateways?: PaymentGatewayAccount[];
+  /** Default gateway ID pre-selected on POS Cashier EDC tab */
+  defaultGatewayId?: string;
+  /** Legacy single-gateway fields (auto-migrated into gateways[]) */
+  gatewayBrand?: PaymentGatewayBrand;
+  environment?: BeamEnvironment;
+  beamMode?: BeamPaymentMode;
+  merchantId?: string;
+  publicKey?: string;
+  terminalId?: string;
+  encryptedCredentials?: string;
+  keyHint?: string;
   encryptedAt?: string;
 }
 

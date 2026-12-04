@@ -2,7 +2,12 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { AppDatabaseState, PosSaleRow, SellingOption } from '../types';
 import { getEffectivePriceCategories, getRecipeSellingPrice } from '../services/fifoEngine';
 import { generatePromptPayPayload, generateQrDataUrl } from '../services/promptpay';
-import { createEdcPaymentViaWorker, pollEdcPaymentStatusViaWorker } from '../services/paymentVault';
+import {
+  GATEWAY_BRAND_LABELS,
+  createEdcPaymentViaWorker,
+  getConfiguredGateways,
+  pollEdcPaymentStatusViaWorker,
+} from '../services/paymentVault';
 import { getActiveBackend, queuePosSaleAndSync } from '../services/offlineSync';
 import { formatBaht } from '../services/storage';
 import { describePricingMode } from './SellingOptionsManager';
@@ -77,14 +82,25 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
   const edcClosingRef = useRef(false);
 
   const paymentConfig = state.settings.paymentConfig;
-  const edcBrandLabelMap: Record<string, string> = {
-    beam: 'Beam / Bolt+',
-    opn: 'Opn (Omise)',
-    stripe: 'Stripe',
-    '2c2p': '2C2P',
-  };
-  const edcBrandLabel = edcBrandLabelMap[paymentConfig?.gatewayBrand || 'beam'] || 'Payment Gateway';
-  const isEdcConfigured = Boolean(paymentConfig?.encryptedCredentials);
+  const configuredGateways = useMemo(
+    () => getConfiguredGateways(paymentConfig),
+    [paymentConfig]
+  );
+  const [selectedEdcGatewayId, setSelectedEdcGatewayId] = useState<string>(
+    paymentConfig?.defaultGatewayId || configuredGateways[0]?.id || ''
+  );
+  const selectedEdcAccount = useMemo(
+    () =>
+      configuredGateways.find((g) => g.id === selectedEdcGatewayId) ||
+      configuredGateways.find((g) => g.id === paymentConfig?.defaultGatewayId) ||
+      configuredGateways[0] ||
+      null,
+    [configuredGateways, selectedEdcGatewayId, paymentConfig?.defaultGatewayId]
+  );
+  const edcBrandLabel = selectedEdcAccount
+    ? selectedEdcAccount.label || GATEWAY_BRAND_LABELS[selectedEdcAccount.brand]
+    : 'Payment Gateway';
+  const isEdcConfigured = Boolean(selectedEdcAccount?.encryptedCredentials);
 
   const handleJumpToCategory = (cat: string) => {
     setActiveCatJump(cat);
@@ -516,26 +532,29 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
     edcClosingRef.current = false;
     const orderBatchId = generateOrderBatchId();
 
-    if (!paymentConfig?.encryptedCredentials) {
+    if (!selectedEdcAccount?.encryptedCredentials) {
       setEdcSession({
         status: 'error',
         orderBatchId,
         amount: cartTotal,
-        error: 'ยังไม่ได้ตั้งค่า Payment Gateway (กรุณาไปที่ ตั้งค่า → Payment เพื่อบันทึกคีย์ Beam / Opn / Stripe / 2C2P ก่อนใช้งาน)',
+        error: 'ยังไม่ได้เพิ่มช่องทาง Payment Gateway (กรุณาไปที่ ตั้งค่า → Payment แล้วกด "+ เพิ่มช่องทาง" ก่อนใช้งาน)',
       });
       return;
     }
+
+    const activeAccount = selectedEdcAccount;
+    const activeLabel = activeAccount.label || GATEWAY_BRAND_LABELS[activeAccount.brand];
 
     setEdcSession({
       status: 'creating',
       orderBatchId,
       amount: cartTotal,
-      message: `กำลังส่งคำสั่งไปยัง ${edcBrandLabel}...`,
+      message: `กำลังส่งคำสั่งไปยัง ${activeLabel}...`,
     });
 
     try {
       const created = await createEdcPaymentViaWorker({
-        config: paymentConfig,
+        account: activeAccount,
         amount: cartTotal,
         orderId: orderBatchId,
       });
@@ -575,8 +594,8 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
         message:
           created.message ||
           (created.mode === 'terminal'
-            ? `ส่งยอดไปที่เครื่อง ${edcBrandLabel} แล้ว กรุณารอลูกค้าชำระเงิน`
-            : `สแกน QR เพื่อชำระเงินผ่าน ${edcBrandLabel}`),
+            ? `ส่งยอดไปที่เครื่อง ${activeLabel} แล้ว กรุณารอลูกค้าชำระเงิน`
+            : `สแกน QR เพื่อชำระเงินผ่าน ${activeLabel}`),
       });
 
       // Poll every 2.5 seconds until gateway confirms payment
@@ -584,7 +603,7 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
         if (edcClosingRef.current) return;
         try {
           const poll = await pollEdcPaymentStatusViaWorker({
-            config: paymentConfig,
+            account: activeAccount,
             chargeId: created.chargeId,
           });
           if (poll.status === 'succeeded' && !edcClosingRef.current) {
@@ -1227,7 +1246,7 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
 
           {/* EDC Payment Info Box */}
           {payMethod === 'edc' && cartTotal > 0 && (
-            <div className="p-3.5 bg-[#fef9ec] rounded-xl border border-[#eae3cf] space-y-1.5 text-xs">
+            <div className="p-3.5 bg-[#fef9ec] rounded-xl border border-[#eae3cf] space-y-2.5 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-extrabold text-[#0d3a57] flex items-center gap-1.5">
                   <CreditCard className="w-4 h-4 text-[#118cd1]" />
@@ -1240,13 +1259,39 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
                       : 'bg-amber-100 text-amber-800'
                   }`}
                 >
-                  {isEdcConfigured ? 'พร้อมปิดบิลอัตโนมัติ' : 'ยังไม่ตั้งค่าคีย์'}
+                  {isEdcConfigured ? 'พร้อมปิดบิลอัตโนมัติ' : 'ยังไม่เพิ่มช่องทาง'}
                 </span>
               </div>
+
+              {configuredGateways.length > 1 && (
+                <div className="space-y-1">
+                  <div className="text-[11px] font-bold text-[#6b8799]">เลือกช่องทาง / เครื่องที่จะยิงยอด:</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {configuredGateways.map((gw) => {
+                      const active = selectedEdcAccount?.id === gw.id;
+                      return (
+                        <button
+                          key={gw.id}
+                          type="button"
+                          onClick={() => setSelectedEdcGatewayId(gw.id)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition cursor-pointer ${
+                            active
+                              ? 'bg-[#118cd1] text-white border-[#118cd1]'
+                              : 'bg-white text-[#0d3a57] border-[#eae3cf] hover:border-[#118cd1]'
+                          }`}
+                        >
+                          {gw.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               <p className="text-[11px] text-[#6b8799] leading-relaxed">
                 {isEdcConfigured
                   ? 'กดปุ่มคิดเงินด้านล่าง ระบบจะยิง API สร้าง QR / ส่งยอดเข้าเครื่อง แล้วรอสัญญาณรับเงินเพื่อปิดบิลให้อัตโนมัติ'
-                  : 'ไปที่แท็บ ตั้งค่า → Payment เพื่อบันทึกคีย์ของ Beam / Opn (Omise) / Stripe / 2C2P ก่อนใช้งาน'}
+                  : 'ไปที่แท็บ ตั้งค่า → Payment แล้วกด "+ เพิ่มช่องทาง" สำหรับ Beam / Opn (Omise) / Stripe / 2C2P'}
               </p>
             </div>
           )}

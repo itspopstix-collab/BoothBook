@@ -1,4 +1,44 @@
-import { BeamEnvironment, BeamPaymentMode, PaymentGatewayBrand, PaymentGatewayConfig } from '../types';
+import {
+  BeamEnvironment,
+  BeamPaymentMode,
+  PaymentGatewayAccount,
+  PaymentGatewayBrand,
+  PaymentGatewayConfig,
+} from '../types';
+
+export const GATEWAY_BRAND_LABELS: Record<PaymentGatewayBrand, string> = {
+  beam: 'Beam / Bolt+',
+  opn: 'Opn (Omise)',
+  stripe: 'Stripe',
+  '2c2p': '2C2P',
+};
+
+/** Returns normalized list of configured gateway accounts (auto-migrating legacy single-gateway config) */
+export function getConfiguredGateways(config?: PaymentGatewayConfig): PaymentGatewayAccount[] {
+  if (!config) return [];
+  if (Array.isArray(config.gateways) && config.gateways.length > 0) {
+    return config.gateways;
+  }
+  if (config.encryptedCredentials) {
+    const brand: PaymentGatewayBrand = config.gatewayBrand || 'beam';
+    return [
+      {
+        id: 'legacy-gateway-1',
+        label: GATEWAY_BRAND_LABELS[brand],
+        brand,
+        environment: config.environment || 'sandbox',
+        beamMode: config.beamMode || 'bolt_terminal',
+        merchantId: config.merchantId,
+        publicKey: config.publicKey,
+        terminalId: config.terminalId,
+        encryptedCredentials: config.encryptedCredentials,
+        keyHint: config.keyHint,
+        encryptedAt: config.encryptedAt,
+      },
+    ];
+  }
+  return [];
+}
 
 export interface EncryptPaymentSecretRequest {
   gatewayBrand: PaymentGatewayBrand;
@@ -68,12 +108,12 @@ export async function encryptPaymentSecretViaWorker(
 }
 
 export async function createEdcPaymentViaWorker(args: {
-  config: PaymentGatewayConfig;
+  account: PaymentGatewayAccount;
   amount: number;
   orderId: string;
 }): Promise<CreateEdcPaymentResult> {
-  const { config, amount, orderId } = args;
-  if (!config.encryptedCredentials) {
+  const { account, amount, orderId } = args;
+  if (!account.encryptedCredentials) {
     throw new Error('ยังไม่ได้ตั้งค่าคีย์ Payment Gateway กรุณาไปที่ ตั้งค่า → Payment เพื่อบันทึกคีย์ก่อนใช้งาน');
   }
 
@@ -81,10 +121,10 @@ export async function createEdcPaymentViaWorker(args: {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      encryptedCredentials: config.encryptedCredentials,
-      merchantId: config.merchantId,
-      terminalId: config.terminalId,
-      beamMode: (config.beamMode || 'bolt_terminal') as BeamPaymentMode,
+      encryptedCredentials: account.encryptedCredentials,
+      merchantId: account.merchantId,
+      terminalId: account.terminalId,
+      beamMode: (account.beamMode || 'bolt_terminal') as BeamPaymentMode,
       amount,
       orderId,
     }),
@@ -106,8 +146,8 @@ export async function createEdcPaymentViaWorker(args: {
 
   return {
     chargeId: data.chargeId,
-    brand: data.brand || config.gatewayBrand || 'beam',
-    environment: data.environment || config.environment || 'sandbox',
+    brand: data.brand || account.brand || 'beam',
+    environment: data.environment || account.environment || 'sandbox',
     status: data.status || 'pending',
     mode: data.mode || 'qr',
     qrImageUrl: data.qrImageUrl,
@@ -117,17 +157,17 @@ export async function createEdcPaymentViaWorker(args: {
 }
 
 export async function pollEdcPaymentStatusViaWorker(args: {
-  config: PaymentGatewayConfig;
+  account: PaymentGatewayAccount;
   chargeId: string;
 }): Promise<PollEdcPaymentStatusResult> {
-  const { config, chargeId } = args;
+  const { account, chargeId } = args;
   const response = await fetch('/api/payment/status', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      encryptedCredentials: config.encryptedCredentials,
-      merchantId: config.merchantId,
-      beamMode: (config.beamMode || 'bolt_terminal') as BeamPaymentMode,
+      encryptedCredentials: account.encryptedCredentials,
+      merchantId: account.merchantId,
+      beamMode: (account.beamMode || 'bolt_terminal') as BeamPaymentMode,
       chargeId,
     }),
   });
@@ -148,7 +188,7 @@ export async function pollEdcPaymentStatusViaWorker(args: {
 
   return {
     chargeId: data.chargeId || chargeId,
-    brand: data.brand || config.gatewayBrand || 'beam',
+    brand: data.brand || account.brand,
     status: data.status,
     rawStatus: data.rawStatus || data.status,
   };

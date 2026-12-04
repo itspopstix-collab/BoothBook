@@ -6,12 +6,17 @@ import {
   BeamPaymentMode,
   CloudStorageBackend,
   ManagedAppUser,
+  PaymentGatewayAccount,
   PaymentGatewayBrand,
   PaymentProviderId,
   SavedColorPattern,
 } from '../types';
 import { fetchAllPosSalesFromCloud } from '../services/posSync';
-import { encryptPaymentSecretViaWorker } from '../services/paymentVault';
+import {
+  GATEWAY_BRAND_LABELS,
+  encryptPaymentSecretViaWorker,
+  getConfiguredGateways,
+} from '../services/paymentVault';
 import {
   clearAllLocalAppData,
   getStorageEngineLabel,
@@ -106,30 +111,29 @@ export const SettingsView: React.FC<Props> = ({
   // Sub-tab ภายในหน้าตั้งค่า
   const [settingsSubTab, setSettingsSubTab] = useState<'shop' | 'general' | 'payment' | 'users' | 'theme'>('shop');
 
-  // Payment Gateway Settings (PromptPay / Encrypted Payment Gateway via Cloudflare Worker)
+  // Payment Gateway Settings (PromptPay + Multi-Gateway Add/Edit/Delete)
   const [paymentProvider, setPaymentProvider] = useState<PaymentProviderId>(
     state.settings.paymentConfig?.provider === 'beam'
       ? 'gateway'
       : state.settings.paymentConfig?.provider || 'promptpay_static'
   );
-  const [gatewayBrand, setGatewayBrand] = useState<PaymentGatewayBrand>(
-    state.settings.paymentConfig?.gatewayBrand || 'beam'
+  const configuredGateways = useMemo(
+    () => getConfiguredGateways(state.settings.paymentConfig),
+    [state.settings.paymentConfig]
   );
-  const [paymentEnv, setPaymentEnv] = useState<BeamEnvironment>(
-    state.settings.paymentConfig?.environment || 'sandbox'
-  );
-  const [beamMode, setBeamMode] = useState<BeamPaymentMode>(
-    state.settings.paymentConfig?.beamMode || 'bolt_terminal'
-  );
-  const [gatewayMerchantId, setGatewayMerchantId] = useState(
-    state.settings.paymentConfig?.merchantId || ''
-  );
-  const [gatewayPublicKey, setGatewayPublicKey] = useState(
-    state.settings.paymentConfig?.publicKey || ''
-  );
-  const [gatewayTerminalId, setGatewayTerminalId] = useState(
-    state.settings.paymentConfig?.terminalId || ''
-  );
+  const defaultGatewayId =
+    state.settings.paymentConfig?.defaultGatewayId || configuredGateways[0]?.id || '';
+
+  // Form state for adding/editing one gateway channel
+  const [showGatewayForm, setShowGatewayForm] = useState(false);
+  const [editingGatewayId, setEditingGatewayId] = useState<string | null>(null);
+  const [gatewayLabel, setGatewayLabel] = useState('');
+  const [gatewayBrand, setGatewayBrand] = useState<PaymentGatewayBrand>('beam');
+  const [paymentEnv, setPaymentEnv] = useState<BeamEnvironment>('sandbox');
+  const [beamMode, setBeamMode] = useState<BeamPaymentMode>('bolt_terminal');
+  const [gatewayMerchantId, setGatewayMerchantId] = useState('');
+  const [gatewayPublicKey, setGatewayPublicKey] = useState('');
+  const [gatewayTerminalId, setGatewayTerminalId] = useState('');
   // Ephemeral secret input ONLY (cleared immediately after Cloudflare Worker AES-256-GCM encryption)
   const [secretKeyInput, setSecretKeyInput] = useState('');
   const [showSecretKey, setShowSecretKey] = useState(false);
@@ -137,53 +141,88 @@ export const SettingsView: React.FC<Props> = ({
   const [paymentNotice, setPaymentNotice] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
 
   const isGatewaySelected = paymentProvider === 'gateway' || paymentProvider === 'beam';
-  const savedEncryptedCredentials = state.settings.paymentConfig?.encryptedCredentials || '';
-  const savedKeyHint = state.settings.paymentConfig?.keyHint || '';
-  const savedGatewayBrand = state.settings.paymentConfig?.gatewayBrand;
-  const hasSavedEncryptedKeyForBrand =
-    Boolean(savedEncryptedCredentials) && (!savedGatewayBrand || savedGatewayBrand === gatewayBrand);
+  const editingGatewayAccount = useMemo(
+    () => (editingGatewayId ? configuredGateways.find((g) => g.id === editingGatewayId) || null : null),
+    [editingGatewayId, configuredGateways]
+  );
 
-  const handleClearSavedGatewayKey = () => {
+  const handleOpenAddGatewayForm = () => {
+    setEditingGatewayId(null);
+    setGatewayLabel('');
+    setGatewayBrand('beam');
+    setPaymentEnv('sandbox');
+    setBeamMode('bolt_terminal');
+    setGatewayMerchantId('');
+    setGatewayPublicKey('');
+    setGatewayTerminalId('');
     setSecretKeyInput('');
+    setShowSecretKey(false);
+    setPaymentNotice(null);
+    setShowGatewayForm(true);
+  };
+
+  const handleOpenEditGatewayForm = (acc: PaymentGatewayAccount) => {
+    setEditingGatewayId(acc.id);
+    setGatewayLabel(acc.label || '');
+    setGatewayBrand(acc.brand);
+    setPaymentEnv(acc.environment || 'sandbox');
+    setBeamMode(acc.beamMode || 'bolt_terminal');
+    setGatewayMerchantId(acc.merchantId || '');
+    setGatewayPublicKey(acc.publicKey || '');
+    setGatewayTerminalId(acc.terminalId || '');
+    setSecretKeyInput('');
+    setShowSecretKey(false);
+    setPaymentNotice(null);
+    setShowGatewayForm(true);
+  };
+
+  const handleSetDefaultGateway = (gatewayId: string) => {
     onUpdateState((prev) => ({
       ...prev,
       settings: {
         ...prev.settings,
         paymentConfig: {
           ...(prev.settings.paymentConfig || { provider: 'gateway' }),
-          encryptedCredentials: undefined,
-          keyHint: undefined,
-          encryptedAt: undefined,
+          provider: 'gateway',
+          gateways: getConfiguredGateways(prev.settings.paymentConfig),
+          defaultGatewayId: gatewayId,
         },
       },
     }));
-    setPaymentNotice({ type: 'ok', msg: 'ล้างคีย์ที่เข้ารหัสไว้เรียบร้อยแล้ว กรุณากรอกคีย์ใหม่หากต้องการใช้งาน' });
+    setPaymentNotice({ type: 'ok', msg: 'เปลี่ยนช่องทางค่าเริ่มต้นสำหรับ EDC เรียบร้อยแล้ว' });
   };
 
-  const handleSavePaymentSettings = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setPaymentNotice(null);
-
-    if (!isGatewaySelected) {
-      onUpdateState((prev) => ({
+  const handleDeleteGateway = (acc: PaymentGatewayAccount) => {
+    if (!window.confirm(`ต้องการลบช่องทาง "${acc.label}" ใช่หรือไม่?`)) return;
+    onUpdateState((prev) => {
+      const nextList = getConfiguredGateways(prev.settings.paymentConfig).filter((g) => g.id !== acc.id);
+      const nextDefault =
+        prev.settings.paymentConfig?.defaultGatewayId === acc.id
+          ? nextList[0]?.id
+          : prev.settings.paymentConfig?.defaultGatewayId || nextList[0]?.id;
+      return {
         ...prev,
         settings: {
           ...prev.settings,
-          promptPayNumber: promptPayNumber.trim(),
           paymentConfig: {
-            ...(prev.settings.paymentConfig || {}),
-            provider: 'promptpay_static',
+            provider: prev.settings.paymentConfig?.provider || 'gateway',
+            gateways: nextList,
+            defaultGatewayId: nextDefault,
           },
         },
-      }));
-      setPaymentNotice({
-        type: 'ok',
-        msg: 'บันทึกการตั้งค่า PromptPay QR เรียบร้อยแล้ว',
-      });
-      return;
+      };
+    });
+    if (editingGatewayId === acc.id) {
+      setShowGatewayForm(false);
+      setEditingGatewayId(null);
     }
+    setPaymentNotice({ type: 'ok', msg: `ลบช่องทาง "${acc.label}" เรียบร้อยแล้ว` });
+  };
 
-    // Validate required non-secret fields per provider
+  const handleSaveGatewayAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPaymentNotice(null);
+
     if ((gatewayBrand === 'beam' || gatewayBrand === '2c2p') && !gatewayMerchantId.trim()) {
       setPaymentNotice({
         type: 'err',
@@ -206,18 +245,23 @@ export const SettingsView: React.FC<Props> = ({
       return;
     }
 
+    const canReuseExistingSecret = Boolean(
+      editingGatewayAccount?.encryptedCredentials && editingGatewayAccount.brand === gatewayBrand
+    );
     const trimmedSecret = secretKeyInput.trim();
-    if (!trimmedSecret && !hasSavedEncryptedKeyForBrand) {
+    if (!trimmedSecret && !canReuseExistingSecret) {
       setPaymentNotice({
         type: 'err',
-        msg: 'กรุณากรอก API Key / Secret Key เพื่อส่งไปเข้ารหัสฝั่ง Cloudflare Worker ก่อนบันทึก',
+        msg: 'กรุณากรอก API Key / Secret Key ก่อนบันทึก',
       });
       return;
     }
 
-    let nextEncryptedCredentials = hasSavedEncryptedKeyForBrand ? savedEncryptedCredentials : undefined;
-    let nextKeyHint = hasSavedEncryptedKeyForBrand ? savedKeyHint : undefined;
-    let nextEncryptedAt = hasSavedEncryptedKeyForBrand ? state.settings.paymentConfig?.encryptedAt : undefined;
+    let nextEncryptedCredentials = canReuseExistingSecret
+      ? editingGatewayAccount?.encryptedCredentials
+      : undefined;
+    let nextKeyHint = canReuseExistingSecret ? editingGatewayAccount?.keyHint : undefined;
+    let nextEncryptedAt = canReuseExistingSecret ? editingGatewayAccount?.encryptedAt : undefined;
 
     if (trimmedSecret) {
       setEncryptingPaymentKey(true);
@@ -230,7 +274,6 @@ export const SettingsView: React.FC<Props> = ({
         nextEncryptedCredentials = encrypted.encryptedCredentials;
         nextKeyHint = encrypted.keyHint;
         nextEncryptedAt = encrypted.encryptedAt;
-        // Clear plaintext secret from React memory immediately
         setSecretKeyInput('');
         setShowSecretKey(false);
       } catch (err: any) {
@@ -244,35 +287,66 @@ export const SettingsView: React.FC<Props> = ({
       }
     }
 
+    const cleanLabel = gatewayLabel.trim() || GATEWAY_BRAND_LABELS[gatewayBrand];
+    const newAccount: PaymentGatewayAccount = {
+      id: editingGatewayId || `gw-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      label: cleanLabel,
+      brand: gatewayBrand,
+      environment: paymentEnv,
+      beamMode: gatewayBrand === 'beam' ? beamMode : undefined,
+      merchantId: gatewayBrand === 'beam' || gatewayBrand === '2c2p' ? gatewayMerchantId.trim() : undefined,
+      publicKey: gatewayBrand === 'opn' || gatewayBrand === 'stripe' ? gatewayPublicKey.trim() : undefined,
+      terminalId: gatewayBrand === 'beam' && beamMode === 'bolt_terminal' ? gatewayTerminalId.trim() : undefined,
+      encryptedCredentials: nextEncryptedCredentials,
+      keyHint: nextKeyHint,
+      encryptedAt: nextEncryptedAt,
+    };
+
+    onUpdateState((prev) => {
+      const existingList = getConfiguredGateways(prev.settings.paymentConfig);
+      const nextList = editingGatewayId
+        ? existingList.map((g) => (g.id === editingGatewayId ? newAccount : g))
+        : [...existingList, newAccount];
+      const nextDefault = prev.settings.paymentConfig?.defaultGatewayId || newAccount.id;
+      return {
+        ...prev,
+        settings: {
+          ...prev.settings,
+          paymentConfig: {
+            provider: 'gateway',
+            gateways: nextList,
+            defaultGatewayId: nextDefault,
+          },
+        },
+      };
+    });
+
+    setShowGatewayForm(false);
+    setEditingGatewayId(null);
+    setPaymentNotice({
+      type: 'ok',
+      msg: `${editingGatewayId ? 'อัปเดต' : 'เพิ่ม'}ช่องทาง "${cleanLabel}" (${paymentEnv === 'sandbox' ? 'Sandbox' : 'Production'}) เรียบร้อยแล้ว`,
+    });
+  };
+
+  const handleSavePromptPayOnly = (e: React.FormEvent) => {
+    e.preventDefault();
     onUpdateState((prev) => ({
       ...prev,
       settings: {
         ...prev.settings,
         promptPayNumber: promptPayNumber.trim(),
         paymentConfig: {
-          provider: 'gateway',
-          gatewayBrand,
-          environment: paymentEnv,
-          beamMode,
-          merchantId: gatewayMerchantId.trim() || undefined,
-          publicKey: gatewayPublicKey.trim() || undefined,
-          terminalId: gatewayTerminalId.trim() || undefined,
-          encryptedCredentials: nextEncryptedCredentials,
-          keyHint: nextKeyHint,
-          encryptedAt: nextEncryptedAt,
+          ...(prev.settings.paymentConfig || {}),
+          provider: 'promptpay_static',
+          gateways: getConfiguredGateways(prev.settings.paymentConfig),
+          defaultGatewayId: prev.settings.paymentConfig?.defaultGatewayId,
         },
       },
     }));
-
-    const gatewayLabelMap: Record<PaymentGatewayBrand, string> = {
-      beam: 'Beam / Bolt+',
-      opn: 'Opn (Omise)',
-      stripe: 'Stripe',
-      '2c2p': '2C2P',
-    };
     setPaymentNotice({
       type: 'ok',
-      msg: `เข้ารหัสคีย์ด้วย AES-256-GCM และบันทึกการตั้งค่า ${gatewayLabelMap[gatewayBrand]} (${paymentEnv === 'sandbox' ? 'Sandbox' : 'Production'}) เรียบร้อยแล้ว`,
+      msg: 'บันทึกเบอร์ PromptPay เรียบร้อยแล้ว',
     });
   };
 
@@ -1256,7 +1330,7 @@ export const SettingsView: React.FC<Props> = ({
       )}
 
       {settingsSubTab === 'payment' && (
-        <form onSubmit={handleSavePaymentSettings} className="space-y-6">
+        <div className="space-y-6">
           {/* เลือกรูปแบบการรับชำระเงิน */}
           <div className="bg-white rounded-2xl p-6 shadow-sm border border-[#eae3cf] space-y-5">
             <div>
@@ -1265,7 +1339,7 @@ export const SettingsView: React.FC<Props> = ({
                 ตั้งค่าช่องทางรับชำระเงิน (Payment)
               </h2>
               <p className="text-xs text-[#6b8799] mt-1">
-                เลือกรูปแบบการสร้าง QR และปิดบิลสำหรับหน้าแคชเชียร์ POS
+                ตั้งค่าพร้อมเพย์ปกติ และเพิ่มช่องทาง Payment Gateway / เครื่องรับชำระเงินสำหรับปุ่ม EDC ในหน้า POS
               </p>
             </div>
 
@@ -1314,11 +1388,11 @@ export const SettingsView: React.FC<Props> = ({
                     <span>Payment Gateway / เครื่องรับชำระเงิน</span>
                   </div>
                   <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#118cd1]/15 text-[#118cd1]">
-                    ปิดบิลอัตโนมัติ
+                    ปิดบิลอัตโนมัติ ({configuredGateways.length})
                   </span>
                 </div>
                 <p className="text-xs text-[#6b8799] leading-relaxed">
-                  เชื่อมต่อ Payment Gateway หรือ API ธนาคาร เพื่อยิงยอดเข้าเครื่องรูด/POS พกพา หรือสร้าง Dynamic QR แล้วปิดบิลอัตโนมัติ
+                  เพิ่มผู้ให้บริการได้มากกว่า 1 ช่องทาง (Beam, Opn, Stripe, 2C2P) เพื่อเลือกใช้งานผ่านปุ่ม EDC หน้า POS
                 </p>
               </button>
             </div>
@@ -1326,7 +1400,10 @@ export const SettingsView: React.FC<Props> = ({
 
           {/* ตั้งค่าเฉพาะของ PromptPay ปกติ */}
           {paymentProvider === 'promptpay_static' && (
-            <div className="bg-white rounded-2xl p-6 shadow-sm border border-[#eae3cf] space-y-4">
+            <form
+              onSubmit={handleSavePromptPayOnly}
+              className="bg-white rounded-2xl p-6 shadow-sm border border-[#eae3cf] space-y-4"
+            >
               <h3 className="text-base font-extrabold text-[#0d3a57] flex items-center gap-2">
                 <QrCode className="w-4 h-4 text-[#118cd1]" />
                 ข้อมูลพร้อมเพย์ของร้าน
@@ -1343,298 +1420,488 @@ export const SettingsView: React.FC<Props> = ({
                   className="w-full max-w-md px-3.5 py-2.5 rounded-xl border-2 border-[#eae3cf] bg-white text-sm font-bold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
                 />
                 <p className="text-[11px] text-[#6b8799] mt-1">
-                  ใช้สำหรับสร้าง QR Code พร้อมยอดเงินอัตโนมัติในหน้า แคชเชียร์ POS
+                  ใช้สำหรับสร้าง QR Code พร้อมยอดเงินอัตโนมัติเมื่อเลือกช่องทาง QR ในหน้าแคชเชียร์ POS
                 </p>
               </div>
-            </div>
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-2 bg-[#118cd1] hover:bg-[#0e76b2] text-white font-extrabold px-5 py-2.5 rounded-xl text-xs shadow-sm transition cursor-pointer"
+                >
+                  <Check className="w-4 h-4" /> บันทึกเบอร์พร้อมเพย์
+                </button>
+              </div>
+            </form>
           )}
 
-          {/* ตั้งค่าเฉพาะของ Payment Gateway / เครื่องรับชำระเงิน */}
-          {isGatewaySelected && (() => {
-            const providerMeta: Record<
-              PaymentGatewayBrand,
-              {
-                title: string;
-                subtitle: string;
-                dashboardLabel: string;
-                dashboardUrl: string;
-                docsUrl: string;
-                secretLabel: string;
-                secretPlaceholder: string;
-              }
-            > = {
-              beam: {
-                title: 'ตั้งค่า Beam / Bolt+ API',
-                subtitle: 'นำค่าจากหน้า Beam Lighthouse → เมนู </> นักพัฒนา (Developers) มากรอกด้านล่าง',
-                dashboardLabel: 'Beam Lighthouse',
-                dashboardUrl: 'https://lighthouse.beamcheckout.com',
-                docsUrl: 'https://docs.beamcheckout.com/get-started/introduction',
-                secretLabel: 'Beam API Key *',
-                secretPlaceholder: 'ใส่ Beam API Key',
-              },
-              opn: {
-                title: 'ตั้งค่า Opn Payments (Omise) API',
-                subtitle: 'นำค่า Public Key และ Secret Key จากหน้า Opn / Omise Dashboard → API Keys',
-                dashboardLabel: 'Opn Dashboard',
-                dashboardUrl: 'https://dashboard.omise.co',
-                docsUrl: 'https://docs.omise.co/documents-api',
-                secretLabel: 'Secret Key (skey_...) *',
-                secretPlaceholder: 'skey_test_... หรือ skey_live_...',
-              },
-              stripe: {
-                title: 'ตั้งค่า Stripe API (PromptPay Thailand)',
-                subtitle: 'นำค่า Publishable Key และ Secret Key จากหน้า Stripe Dashboard → Developers → API keys',
-                dashboardLabel: 'Stripe Dashboard',
-                dashboardUrl: 'https://dashboard.stripe.com/apikeys',
-                docsUrl: 'https://docs.stripe.com/api',
-                secretLabel: 'Secret Key (sk_...) *',
-                secretPlaceholder: 'sk_test_... หรือ sk_live_...',
-              },
-              '2c2p': {
-                title: 'ตั้งค่า 2C2P Payment API (v4)',
-                subtitle: 'นำค่า Merchant ID และ Secret Key จากหน้า 2C2P Merchant Portal',
-                dashboardLabel: '2C2P Portal',
-                dashboardUrl: 'https://developer.2c2p.com',
-                docsUrl: 'https://developer.2c2p.com/docs/sdk-classes-apis-interface',
-                secretLabel: 'Merchant Secret Key *',
-                secretPlaceholder: 'ใส่ 2C2P Secret Key สำหรับเซ็น JWT',
-              },
-            };
-            const meta = providerMeta[gatewayBrand];
-
-            return (
+          {/* รายการช่องทาง Payment Gateway ที่เพิ่มไว้ + ปุ่ม + เพิ่มช่องทาง */}
+          {isGatewaySelected && (
             <div className="bg-white rounded-2xl p-6 shadow-sm border border-[#eae3cf] space-y-5">
-              {/* เลือกผู้ให้บริการ Gateway */}
-              <div className="space-y-2">
-                <label className="block text-xs font-bold text-[#6b8799]">
-                  ผู้ให้บริการ (Payment Provider)
-                </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {(
-                    [
-                      { id: 'beam', label: 'Beam / Bolt+' },
-                      { id: 'opn', label: 'Opn (Omise)' },
-                      { id: 'stripe', label: 'Stripe' },
-                      { id: '2c2p', label: '2C2P' },
-                    ] as { id: PaymentGatewayBrand; label: string }[]
-                  ).map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        setGatewayBrand(item.id);
-                        setSecretKeyInput('');
-                        setPaymentNotice(null);
-                      }}
-                      className={`px-3 py-2.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
-                        gatewayBrand === item.id
-                          ? 'bg-[#118cd1] text-white border-[#118cd1]'
-                          : 'bg-[#fef9ec] text-[#0d3a57] border-[#eae3cf] hover:border-[#118cd1]'
-                      }`}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#eae3cf]">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h3 className="text-base font-extrabold text-[#0d3a57] flex items-center gap-2">
                     <Smartphone className="w-4 h-4 text-[#118cd1]" />
-                    {meta.title}
+                    ช่องทางผู้ให้บริการที่เพิ่มไว้ ({configuredGateways.length})
                   </h3>
-                  <p className="text-xs text-[#6b8799] mt-0.5">{meta.subtitle}</p>
+                  <p className="text-xs text-[#6b8799] mt-0.5">
+                    สามารถเพิ่มได้หลายช่องทางหรือหลายเครื่อง แล้วเลือกใช้ได้ทันทีจากปุ่ม EDC ในหน้า POS
+                  </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <a
-                    href={meta.dashboardUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-xs font-bold text-[#118cd1] bg-[#fef9ec] hover:bg-[#e8f5fd] border border-[#eae3cf] px-3 py-1.5 rounded-lg transition"
+                {!showGatewayForm && (
+                  <button
+                    type="button"
+                    onClick={handleOpenAddGatewayForm}
+                    className="inline-flex items-center gap-1.5 bg-[#118cd1] hover:bg-[#0e76b2] text-white font-extrabold px-4 py-2.5 rounded-xl text-xs shadow-sm transition cursor-pointer"
                   >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    {meta.dashboardLabel}
-                  </a>
-                  <a
-                    href={meta.docsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-xs font-bold text-[#6b8799] bg-white hover:bg-[#fef9ec] border border-[#eae3cf] px-3 py-1.5 rounded-lg transition"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    คู่มือ API
-                  </a>
-                </div>
+                    <Plus className="w-4 h-4" /> เพิ่มช่องทาง
+                  </button>
+                )}
               </div>
 
-              {/* สภาพแวดล้อม + โหมดการทำงาน (เฉพาะ Beam มีเลือก Bolt+ / QR บนจอ) */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-[#6b8799] mb-1.5">
-                    สภาพแวดล้อม (Environment)
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setPaymentEnv('sandbox')}
-                      className={`px-3 py-2.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
-                        paymentEnv === 'sandbox'
-                          ? 'bg-amber-500 text-white border-amber-500'
-                          : 'bg-[#fef9ec] text-[#0d3a57] border-[#eae3cf] hover:border-amber-400'
-                      }`}
-                    >
-                      Sandbox / Test
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPaymentEnv('production')}
-                      className={`px-3 py-2.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
-                        paymentEnv === 'production'
-                          ? 'bg-emerald-600 text-white border-emerald-600'
-                          : 'bg-[#fef9ec] text-[#0d3a57] border-[#eae3cf] hover:border-emerald-400'
-                      }`}
-                    >
-                      Production / Live
-                    </button>
+              {/* รายการช่องทางที่บันทึกไว้แล้ว */}
+              {configuredGateways.length === 0 && !showGatewayForm ? (
+                <div className="rounded-2xl bg-[#fef9ec] border border-dashed border-[#eae3cf] p-6 text-center space-y-2.5">
+                  <div className="text-sm font-extrabold text-[#0d3a57]">
+                    ยังไม่มีช่องทาง Payment Gateway ที่เพิ่มไว้
                   </div>
+                  <p className="text-xs text-[#6b8799]">
+                    กดปุ่ม &ldquo;+ เพิ่มช่องทาง&rdquo; เพื่อเพิ่มผู้ให้บริการ เช่น Beam / Bolt+, Opn (Omise), Stripe หรือ 2C2P
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleOpenAddGatewayForm}
+                    className="inline-flex items-center gap-1.5 bg-[#118cd1] hover:bg-[#0e76b2] text-white font-extrabold px-4 py-2 rounded-xl text-xs shadow-sm transition cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" /> เพิ่มช่องทางแรก
+                  </button>
                 </div>
+              ) : (
+                configuredGateways.length > 0 && (
+                  <div className="space-y-2.5">
+                    {configuredGateways.map((acc) => {
+                      const isDefault = acc.id === defaultGatewayId;
+                      return (
+                        <div
+                          key={acc.id}
+                          className={`p-4 rounded-2xl border-2 flex flex-wrap items-center justify-between gap-3 transition ${
+                            isDefault
+                              ? 'border-[#118cd1]/50 bg-[#e8f5fd]/40'
+                              : 'border-[#eae3cf] bg-[#fef9ec]/40'
+                          }`}
+                        >
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-extrabold text-sm text-[#0d3a57] truncate">
+                                {acc.label}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-[#118cd1]/15 text-[#118cd1]">
+                                {GATEWAY_BRAND_LABELS[acc.brand]}
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                                  acc.environment === 'production'
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : 'bg-amber-100 text-amber-800'
+                                }`}
+                              >
+                                {acc.environment === 'production' ? 'Production' : 'Sandbox'}
+                              </span>
+                              {isDefault && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-[#0d3a57] text-white">
+                                  ค่าเริ่มต้น
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-[#6b8799] flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                              {acc.merchantId && <span>Merchant: {acc.merchantId}</span>}
+                              {acc.publicKey && <span>Key: {acc.publicKey.slice(0, 14)}…</span>}
+                              {acc.terminalId && <span>Terminal: {acc.terminalId}</span>}
+                              {acc.brand === 'beam' && (
+                                <span>
+                                  โหมด: {acc.beamMode === 'screen_qr' ? 'Dynamic QR บนจอ' : 'เครื่อง Bolt+'}
+                                </span>
+                              )}
+                              {acc.keyHint && (
+                                <span className="text-emerald-700 font-bold">
+                                  Secret: {acc.keyHint}
+                                </span>
+                              )}
+                            </div>
+                          </div>
 
-                {gatewayBrand === 'beam' && (
-                  <div>
-                    <label className="block text-xs font-bold text-[#6b8799] mb-1.5">
-                      โหมดการทำงาน (Beam Mode)
-                    </label>
-                    <div className="grid grid-cols-2 gap-2">
+                          <div className="flex items-center gap-2 shrink-0">
+                            {!isDefault && (
+                              <button
+                                type="button"
+                                onClick={() => handleSetDefaultGateway(acc.id)}
+                                className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#e8f5fd] border border-[#eae3cf] text-[11px] font-bold text-[#0d3a57] cursor-pointer"
+                              >
+                                ตั้งเป็นค่าเริ่มต้น
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEditGatewayForm(acc)}
+                              className="px-3 py-1.5 rounded-lg bg-white hover:bg-[#fef9ec] border border-[#eae3cf] text-xs font-bold text-[#118cd1] cursor-pointer"
+                            >
+                              แก้ไข
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteGateway(acc)}
+                              className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 transition cursor-pointer"
+                              title="ลบช่องทางนี้"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )
+              )}
+
+              {/* ฟอร์มเพิ่ม / แก้ไข ช่องทาง Payment Gateway */}
+              {showGatewayForm && (() => {
+                const providerMeta: Record<
+                  PaymentGatewayBrand,
+                  {
+                    title: string;
+                    subtitle: string;
+                    dashboardLabel: string;
+                    dashboardUrl: string;
+                    docsUrl: string;
+                    secretLabel: string;
+                    secretPlaceholder: string;
+                  }
+                > = {
+                  beam: {
+                    title: 'ตั้งค่า Beam / Bolt+ API',
+                    subtitle: 'นำค่าจากหน้า Beam Lighthouse → เมนู </> นักพัฒนา (Developers) มากรอกด้านล่าง',
+                    dashboardLabel: 'Beam Lighthouse',
+                    dashboardUrl: 'https://lighthouse.beamcheckout.com',
+                    docsUrl: 'https://docs.beamcheckout.com/get-started/introduction',
+                    secretLabel: 'Beam API Key *',
+                    secretPlaceholder: 'ใส่ Beam API Key',
+                  },
+                  opn: {
+                    title: 'ตั้งค่า Opn Payments (Omise) API',
+                    subtitle: 'นำค่า Public Key และ Secret Key จากหน้า Opn / Omise Dashboard → API Keys',
+                    dashboardLabel: 'Opn Dashboard',
+                    dashboardUrl: 'https://dashboard.omise.co',
+                    docsUrl: 'https://docs.omise.co/documents-api',
+                    secretLabel: 'Secret Key (skey_...) *',
+                    secretPlaceholder: 'skey_test_... หรือ skey_live_...',
+                  },
+                  stripe: {
+                    title: 'ตั้งค่า Stripe API (PromptPay Thailand)',
+                    subtitle: 'นำค่า Publishable Key และ Secret Key จากหน้า Stripe Dashboard → Developers → API keys',
+                    dashboardLabel: 'Stripe Dashboard',
+                    dashboardUrl: 'https://dashboard.stripe.com/apikeys',
+                    docsUrl: 'https://docs.stripe.com/api',
+                    secretLabel: 'Secret Key (sk_...) *',
+                    secretPlaceholder: 'sk_test_... หรือ sk_live_...',
+                  },
+                  '2c2p': {
+                    title: 'ตั้งค่า 2C2P Payment API (v4)',
+                    subtitle: 'นำค่า Merchant ID และ Secret Key จากหน้า 2C2P Merchant Portal',
+                    dashboardLabel: '2C2P Portal',
+                    dashboardUrl: 'https://developer.2c2p.com',
+                    docsUrl: 'https://developer.2c2p.com/docs/sdk-classes-apis-interface',
+                    secretLabel: 'Merchant Secret Key *',
+                    secretPlaceholder: 'ใส่ 2C2P Secret Key สำหรับเซ็น JWT',
+                  },
+                };
+                const meta = providerMeta[gatewayBrand];
+                const hasExistingSecretForEdit = Boolean(
+                  editingGatewayAccount?.encryptedCredentials && editingGatewayAccount.brand === gatewayBrand
+                );
+
+                return (
+                  <form
+                    onSubmit={handleSaveGatewayAccount}
+                    className="rounded-2xl border-2 border-[#118cd1]/40 bg-[#fef9ec]/30 p-5 space-y-5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="text-sm font-black text-[#0d3a57]">
+                        {editingGatewayId ? 'แก้ไขช่องทางรับชำระเงิน' : 'เพิ่มช่องทางรับชำระเงินใหม่'}
+                      </h4>
                       <button
                         type="button"
-                        onClick={() => setBeamMode('bolt_terminal')}
-                        className={`px-3 py-2.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
-                          beamMode === 'bolt_terminal'
-                            ? 'bg-[#118cd1] text-white border-[#118cd1]'
-                            : 'bg-[#fef9ec] text-[#0d3a57] border-[#eae3cf] hover:border-[#118cd1]'
-                        }`}
+                        onClick={() => {
+                          setShowGatewayForm(false);
+                          setEditingGatewayId(null);
+                          setSecretKeyInput('');
+                        }}
+                        className="p-1 rounded-lg text-[#6b8799] hover:bg-white cursor-pointer"
+                        title="ปิดฟอร์ม"
                       >
-                        เครื่อง Beam Bolt+
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setBeamMode('screen_qr')}
-                        className={`px-3 py-2.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
-                          beamMode === 'screen_qr'
-                            ? 'bg-[#118cd1] text-white border-[#118cd1]'
-                            : 'bg-[#fef9ec] text-[#0d3a57] border-[#eae3cf] hover:border-[#118cd1]'
-                        }`}
-                      >
-                        Dynamic QR บนจอ
+                        <X className="w-4 h-4" />
                       </button>
                     </div>
-                  </div>
-                )}
-              </div>
 
-              {/* ช่องกรอก Credentials ตามผู้ให้บริการ */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {(gatewayBrand === 'beam' || gatewayBrand === '2c2p') && (
-                  <div>
-                    <label className="block text-xs font-bold text-[#6b8799] mb-1.5">
-                      Merchant ID *
-                    </label>
-                    <input
-                      type="text"
-                      value={gatewayMerchantId}
-                      onChange={(e) => setGatewayMerchantId(e.target.value)}
-                      placeholder={
-                        gatewayBrand === 'beam'
-                          ? 'ดูที่มุมซ้ายบนใน Beam Lighthouse'
-                          : 'รหัส Merchant ID จาก 2C2P Portal'
-                      }
-                      className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#eae3cf] bg-white text-sm font-semibold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
-                    />
-                  </div>
-                )}
-
-                {(gatewayBrand === 'opn' || gatewayBrand === 'stripe') && (
-                  <div>
-                    <label className="block text-xs font-bold text-[#6b8799] mb-1.5">
-                      {gatewayBrand === 'opn' ? 'Public Key (pkey_...) *' : 'Publishable Key (pk_...) *'}
-                    </label>
-                    <input
-                      type="text"
-                      value={gatewayPublicKey}
-                      onChange={(e) => setGatewayPublicKey(e.target.value)}
-                      placeholder={
-                        gatewayBrand === 'opn'
-                          ? 'pkey_test_... หรือ pkey_live_...'
-                          : 'pk_test_... หรือ pk_live_...'
-                      }
-                      className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#eae3cf] bg-white text-sm font-semibold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
-                    />
-                  </div>
-                )}
-
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <label className="block text-xs font-bold text-[#6b8799]">
-                      {meta.secretLabel}
-                    </label>
-                    {hasSavedEncryptedKeyForBrand && (
-                      <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-black text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                          บันทึกแล้ว ({savedKeyHint || '••••'})
-                        </span>
-                        <button
-                          type="button"
-                          onClick={handleClearSavedGatewayKey}
-                          className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
-                        >
-                          ล้างคีย์
-                        </button>
+                    {/* เลือกผู้ให้บริการ */}
+                    <div className="space-y-2">
+                      <label className="block text-xs font-bold text-[#6b8799]">
+                        เลือกผู้ให้บริการ (Payment Provider)
+                      </label>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {(
+                          [
+                            { id: 'beam', label: 'Beam / Bolt+' },
+                            { id: 'opn', label: 'Opn (Omise)' },
+                            { id: 'stripe', label: 'Stripe' },
+                            { id: '2c2p', label: '2C2P' },
+                          ] as { id: PaymentGatewayBrand; label: string }[]
+                        ).map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              setGatewayBrand(item.id);
+                              setSecretKeyInput('');
+                              setPaymentNotice(null);
+                            }}
+                            className={`px-3 py-2.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
+                              gatewayBrand === item.id
+                                ? 'bg-[#118cd1] text-white border-[#118cd1]'
+                                : 'bg-white text-[#0d3a57] border-[#eae3cf] hover:border-[#118cd1]'
+                            }`}
+                          >
+                            {item.label}
+                          </button>
+                        ))}
                       </div>
-                    )}
-                  </div>
-                  <div className="relative">
-                    <input
-                      type={showSecretKey ? 'text' : 'password'}
-                      autoComplete="off"
-                      value={secretKeyInput}
-                      onChange={(e) => setSecretKeyInput(e.target.value)}
-                      placeholder={
-                        hasSavedEncryptedKeyForBrand
-                          ? `เข้ารหัสไว้แล้ว (${savedKeyHint}) — เว้นว่างได้หากไม่เปลี่ยนคีย์`
-                          : meta.secretPlaceholder
-                      }
-                      className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border-2 border-[#eae3cf] bg-white text-sm font-semibold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowSecretKey((v) => !v)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6b8799] hover:text-[#0d3a57] cursor-pointer"
-                      title={showSecretKey ? 'ซ่อนคีย์' : 'แสดงคีย์'}
-                    >
-                      {showSecretKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
+                    </div>
 
-                {gatewayBrand === 'beam' && beamMode === 'bolt_terminal' && (
-                  <div>
-                    <label className="block text-xs font-bold text-[#6b8799] mb-1.5">
-                      Terminal ID (เครื่อง Beam Bolt+) *
-                    </label>
-                    <input
-                      type="text"
-                      value={gatewayTerminalId}
-                      onChange={(e) => setGatewayTerminalId(e.target.value)}
-                      placeholder="รหัสประจำเครื่อง Bolt+ ที่จับคู่ไว้"
-                      className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#eae3cf] bg-white text-sm font-semibold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
-                    />
-                  </div>
-                )}
-              </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#eae3cf]">
+                      <div>
+                        <div className="text-sm font-extrabold text-[#0d3a57]">{meta.title}</div>
+                        <p className="text-xs text-[#6b8799] mt-0.5">{meta.subtitle}</p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <a
+                          href={meta.dashboardUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-xs font-bold text-[#118cd1] bg-white hover:bg-[#e8f5fd] border border-[#eae3cf] px-3 py-1.5 rounded-lg transition"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          {meta.dashboardLabel}
+                        </a>
+                        <a
+                          href={meta.docsUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-xs font-bold text-[#6b8799] bg-white hover:bg-[#fef9ec] border border-[#eae3cf] px-3 py-1.5 rounded-lg transition"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          คู่มือ API
+                        </a>
+                      </div>
+                    </div>
+
+                    {/* ชื่อเรียกช่องทาง */}
+                    <div>
+                      <label className="block text-xs font-bold text-[#6b8799] mb-1.5">
+                        ชื่อเรียกช่องทาง (แสดงในหน้า POS)
+                      </label>
+                      <input
+                        type="text"
+                        value={gatewayLabel}
+                        onChange={(e) => setGatewayLabel(e.target.value)}
+                        placeholder={`เช่น ${GATEWAY_BRAND_LABELS[gatewayBrand]} เครื่อง 1 หรือ QR หน้าร้าน`}
+                        className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#eae3cf] bg-white text-sm font-semibold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
+                      />
+                    </div>
+
+                    {/* สภาพแวดล้อม + โหมด Beam */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-bold text-[#6b8799] mb-1.5">
+                          สภาพแวดล้อม (Environment)
+                        </label>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setPaymentEnv('sandbox')}
+                            className={`px-3 py-2.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
+                              paymentEnv === 'sandbox'
+                                ? 'bg-amber-500 text-white border-amber-500'
+                                : 'bg-white text-[#0d3a57] border-[#eae3cf] hover:border-amber-400'
+                            }`}
+                          >
+                            Sandbox / Test
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPaymentEnv('production')}
+                            className={`px-3 py-2.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
+                              paymentEnv === 'production'
+                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                : 'bg-white text-[#0d3a57] border-[#eae3cf] hover:border-emerald-400'
+                            }`}
+                          >
+                            Production / Live
+                          </button>
+                        </div>
+                      </div>
+
+                      {gatewayBrand === 'beam' && (
+                        <div>
+                          <label className="block text-xs font-bold text-[#6b8799] mb-1.5">
+                            โหมดการทำงาน (Beam Mode)
+                          </label>
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setBeamMode('bolt_terminal')}
+                              className={`px-3 py-2.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
+                                beamMode === 'bolt_terminal'
+                                  ? 'bg-[#118cd1] text-white border-[#118cd1]'
+                                  : 'bg-white text-[#0d3a57] border-[#eae3cf] hover:border-[#118cd1]'
+                              }`}
+                            >
+                              เครื่อง Beam Bolt+
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setBeamMode('screen_qr')}
+                              className={`px-3 py-2.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
+                                beamMode === 'screen_qr'
+                                  ? 'bg-[#118cd1] text-white border-[#118cd1]'
+                                  : 'bg-white text-[#0d3a57] border-[#eae3cf] hover:border-[#118cd1]'
+                              }`}
+                            >
+                              Dynamic QR บนจอ
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Credentials */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {(gatewayBrand === 'beam' || gatewayBrand === '2c2p') && (
+                        <div>
+                          <label className="block text-xs font-bold text-[#6b8799] mb-1.5">
+                            Merchant ID *
+                          </label>
+                          <input
+                            type="text"
+                            value={gatewayMerchantId}
+                            onChange={(e) => setGatewayMerchantId(e.target.value)}
+                            placeholder={
+                              gatewayBrand === 'beam'
+                                ? 'ดูที่มุมซ้ายบนใน Beam Lighthouse'
+                                : 'รหัส Merchant ID จาก 2C2P Portal'
+                            }
+                            className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#eae3cf] bg-white text-sm font-semibold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
+                          />
+                        </div>
+                      )}
+
+                      {(gatewayBrand === 'opn' || gatewayBrand === 'stripe') && (
+                        <div>
+                          <label className="block text-xs font-bold text-[#6b8799] mb-1.5">
+                            {gatewayBrand === 'opn' ? 'Public Key (pkey_...) *' : 'Publishable Key (pk_...) *'}
+                          </label>
+                          <input
+                            type="text"
+                            value={gatewayPublicKey}
+                            onChange={(e) => setGatewayPublicKey(e.target.value)}
+                            placeholder={
+                              gatewayBrand === 'opn'
+                                ? 'pkey_test_... หรือ pkey_live_...'
+                                : 'pk_test_... หรือ pk_live_...'
+                            }
+                            className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#eae3cf] bg-white text-sm font-semibold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
+                          />
+                        </div>
+                      )}
+
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <label className="block text-xs font-bold text-[#6b8799]">
+                            {meta.secretLabel}
+                          </label>
+                          {hasExistingSecretForEdit && (
+                            <span className="text-[10px] font-black text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                              บันทึกแล้ว ({editingGatewayAccount?.keyHint || '••••'})
+                            </span>
+                          )}
+                        </div>
+                        <div className="relative">
+                          <input
+                            type={showSecretKey ? 'text' : 'password'}
+                            autoComplete="off"
+                            value={secretKeyInput}
+                            onChange={(e) => setSecretKeyInput(e.target.value)}
+                            placeholder={
+                              hasExistingSecretForEdit
+                                ? `บันทึกไว้แล้ว (${editingGatewayAccount?.keyHint}) — เว้นว่างได้หากไม่เปลี่ยนคีย์`
+                                : meta.secretPlaceholder
+                            }
+                            className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border-2 border-[#eae3cf] bg-white text-sm font-semibold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowSecretKey((v) => !v)}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6b8799] hover:text-[#0d3a57] cursor-pointer"
+                            title={showSecretKey ? 'ซ่อนคีย์' : 'แสดงคีย์'}
+                          >
+                            {showSecretKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          </button>
+                        </div>
+                      </div>
+
+                      {gatewayBrand === 'beam' && beamMode === 'bolt_terminal' && (
+                        <div>
+                          <label className="block text-xs font-bold text-[#6b8799] mb-1.5">
+                            Terminal ID (เครื่อง Beam Bolt+) *
+                          </label>
+                          <input
+                            type="text"
+                            value={gatewayTerminalId}
+                            onChange={(e) => setGatewayTerminalId(e.target.value)}
+                            placeholder="รหัสประจำเครื่อง Bolt+ ที่จับคู่ไว้"
+                            className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#eae3cf] bg-white text-sm font-semibold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowGatewayForm(false);
+                          setEditingGatewayId(null);
+                          setSecretKeyInput('');
+                        }}
+                        className="px-4 py-2.5 rounded-xl bg-white hover:bg-[#fef9ec] border border-[#eae3cf] text-xs font-bold text-[#6b8799] cursor-pointer"
+                      >
+                        ยกเลิก
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={encryptingPaymentKey}
+                        className="inline-flex items-center gap-2 bg-[#118cd1] hover:bg-[#0e76b2] disabled:opacity-60 text-white font-extrabold px-5 py-2.5 rounded-xl text-xs shadow-sm transition cursor-pointer"
+                      >
+                        <Check className="w-4 h-4" />
+                        {encryptingPaymentKey
+                          ? 'กำลังบันทึก...'
+                          : editingGatewayId
+                          ? 'อัปเดตช่องทางนี้'
+                          : 'บันทึกช่องทางนี้'}
+                      </button>
+                    </div>
+                  </form>
+                );
+              })()}
             </div>
-            );
-          })()}
+          )}
 
           {paymentNotice && (
             <div
@@ -1652,18 +1919,7 @@ export const SettingsView: React.FC<Props> = ({
               <span>{paymentNotice.msg}</span>
             </div>
           )}
-
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              disabled={encryptingPaymentKey}
-              className="inline-flex items-center gap-2 bg-[#118cd1] hover:bg-[#0e76b2] disabled:opacity-60 text-white font-extrabold px-5 py-2.5 rounded-xl text-xs shadow-sm transition cursor-pointer"
-            >
-              <Check className="w-4 h-4" />
-              {encryptingPaymentKey ? 'กำลังเข้ารหัสผ่าน Cloudflare...' : 'บันทึกการตั้งค่า Payment'}
-            </button>
-          </div>
-        </form>
+        </div>
       )}
 
       {settingsSubTab === 'theme' && (
