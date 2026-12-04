@@ -340,6 +340,21 @@ export interface SavedColorPattern {
   createdAt: string;
 }
 
+export type PaymentProviderId = 'promptpay_static' | 'beam';
+export type BeamPaymentMode = 'bolt_terminal' | 'screen_qr';
+export type BeamEnvironment = 'sandbox' | 'production';
+
+export interface PaymentGatewayConfig {
+  provider: PaymentProviderId;
+  beamEnvironment?: BeamEnvironment;
+  beamMode?: BeamPaymentMode;
+  beamMerchantId?: string;
+  beamApiKey?: string;
+  beamTerminalId?: string;
+  beamHmacKey?: string;
+  beamWorkerUrl?: string;
+}
+
 export interface PosConnectionSettings {
   storageBackend?: CloudStorageBackend;
   sheetId: string;
@@ -353,6 +368,7 @@ export interface PosConnectionSettings {
   shopEmail?: string;
   shopPhone?: string;
   promptPayNumber?: string;
+  paymentConfig?: PaymentGatewayConfig;
   priceCategories?: PriceCategoryOption[];
   users?: ManagedAppUser[];
   customRoles?: string[];

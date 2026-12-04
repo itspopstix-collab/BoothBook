@@ -2,8 +2,11 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   AppDatabaseState,
   AppTabKey,
+  BeamEnvironment,
+  BeamPaymentMode,
   CloudStorageBackend,
   ManagedAppUser,
+  PaymentProviderId,
   SavedColorPattern,
 } from '../types';
 import { fetchAllPosSalesFromCloud } from '../services/posSync';
@@ -66,6 +69,11 @@ import {
   Mail,
   Phone,
   Camera,
+  CreditCard,
+  Eye,
+  EyeOff,
+  QrCode,
+  Smartphone,
 } from 'lucide-react';
 
 interface Props {
@@ -94,7 +102,80 @@ export const SettingsView: React.FC<Props> = ({
   cloudBusy,
 }) => {
   // Sub-tab ภายในหน้าตั้งค่า
-  const [settingsSubTab, setSettingsSubTab] = useState<'shop' | 'general' | 'users' | 'theme'>('shop');
+  const [settingsSubTab, setSettingsSubTab] = useState<'shop' | 'general' | 'payment' | 'users' | 'theme'>('shop');
+
+  // Payment Gateway Settings (PromptPay / Beam Bolt+)
+  const [paymentProvider, setPaymentProvider] = useState<PaymentProviderId>(
+    state.settings.paymentConfig?.provider || 'promptpay_static'
+  );
+  const [beamEnvironment, setBeamEnvironment] = useState<BeamEnvironment>(
+    state.settings.paymentConfig?.beamEnvironment || 'sandbox'
+  );
+  const [beamMode, setBeamMode] = useState<BeamPaymentMode>(
+    state.settings.paymentConfig?.beamMode || 'bolt_terminal'
+  );
+  const [beamMerchantId, setBeamMerchantId] = useState(
+    state.settings.paymentConfig?.beamMerchantId || ''
+  );
+  const [beamApiKey, setBeamApiKey] = useState(
+    state.settings.paymentConfig?.beamApiKey || ''
+  );
+  const [beamTerminalId, setBeamTerminalId] = useState(
+    state.settings.paymentConfig?.beamTerminalId || ''
+  );
+  const [beamHmacKey, setBeamHmacKey] = useState(
+    state.settings.paymentConfig?.beamHmacKey || ''
+  );
+  const [beamWorkerUrl, setBeamWorkerUrl] = useState(
+    state.settings.paymentConfig?.beamWorkerUrl || ''
+  );
+  const [showBeamApiKey, setShowBeamApiKey] = useState(false);
+  const [showBeamHmacKey, setShowBeamHmacKey] = useState(false);
+  const [paymentNotice, setPaymentNotice] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
+
+  const handleSavePaymentSettings = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (paymentProvider === 'beam') {
+      if (!beamMerchantId.trim() || !beamApiKey.trim()) {
+        setPaymentNotice({
+          type: 'err',
+          msg: 'กรุณากรอก Merchant ID และ API Key ของ Beam ก่อนบันทึก',
+        });
+        return;
+      }
+      if (beamMode === 'bolt_terminal' && !beamTerminalId.trim()) {
+        setPaymentNotice({
+          type: 'err',
+          msg: 'กรุณากรอก Terminal ID ของเครื่อง Beam Bolt+ (หรือเปลี่ยนเป็นโหมด QR บนจอ)',
+        });
+        return;
+      }
+    }
+    onUpdateState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        promptPayNumber: promptPayNumber.trim(),
+        paymentConfig: {
+          provider: paymentProvider,
+          beamEnvironment,
+          beamMode,
+          beamMerchantId: beamMerchantId.trim(),
+          beamApiKey: beamApiKey.trim(),
+          beamTerminalId: beamTerminalId.trim(),
+          beamHmacKey: beamHmacKey.trim(),
+          beamWorkerUrl: beamWorkerUrl.trim(),
+        },
+      },
+    }));
+    setPaymentNotice({
+      type: 'ok',
+      msg:
+        paymentProvider === 'beam'
+          ? `บันทึกการตั้งค่า Beam (${beamEnvironment === 'sandbox' ? 'Sandbox' : 'Production'}) เรียบร้อยแล้ว`
+          : 'บันทึกการตั้งค่า PromptPay QR เรียบร้อยแล้ว',
+    });
+  };
 
   // ข้อมูลร้านค้า (Shop Profile)
   const [shopEmail, setShopEmail] = useState(state.settings.shopEmail || '');
@@ -893,6 +974,18 @@ export const SettingsView: React.FC<Props> = ({
         </button>
         <button
           type="button"
+          onClick={() => setSettingsSubTab('payment')}
+          className={`flex-1 lg:flex-none inline-flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-black transition cursor-pointer text-left ${
+            settingsSubTab === 'payment'
+              ? 'bg-[#118cd1] text-white shadow-sm'
+              : 'text-[#6b8799] hover:bg-[#fef9ec] hover:text-[#0d3a57]'
+          }`}
+        >
+          <CreditCard className="w-4 h-4 shrink-0" />
+          <span>Payment</span>
+        </button>
+        <button
+          type="button"
           onClick={() => setSettingsSubTab('users')}
           className={`flex-1 lg:flex-none inline-flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-black transition cursor-pointer text-left ${
             settingsSubTab === 'users'
@@ -1061,6 +1154,321 @@ export const SettingsView: React.FC<Props> = ({
             </div>
           </form>
         </div>
+      )}
+
+      {settingsSubTab === 'payment' && (
+        <form onSubmit={handleSavePaymentSettings} className="space-y-6">
+          {/* เลือกรูปแบบการรับชำระเงิน */}
+          <div className="bg-white rounded-2xl p-6 shadow-sm border border-[#eae3cf] space-y-5">
+            <div>
+              <h2 className="text-lg font-extrabold text-[#0d3a57] flex items-center gap-2">
+                <CreditCard className="w-5 h-5 text-[#118cd1]" />
+                ตั้งค่าช่องทางรับชำระเงิน (Payment)
+              </h2>
+              <p className="text-xs text-[#6b8799] mt-1">
+                เลือกรูปแบบการสร้าง QR และปิดบิลสำหรับหน้าแคชเชียร์ POS
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setPaymentProvider('promptpay_static');
+                  setPaymentNotice(null);
+                }}
+                className={`text-left p-4 rounded-2xl border-2 transition cursor-pointer space-y-1.5 ${
+                  paymentProvider === 'promptpay_static'
+                    ? 'border-[#118cd1] bg-[#e8f5fd]/60 shadow-xs'
+                    : 'border-[#eae3cf] bg-[#fef9ec]/40 hover:border-[#90d4ec]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-extrabold text-sm text-[#0d3a57]">
+                    <QrCode className="w-4 h-4 text-[#118cd1]" />
+                    <span>PromptPay QR ปกติ</span>
+                  </div>
+                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                    ค่าธรรมเนียม 0%
+                  </span>
+                </div>
+                <p className="text-xs text-[#6b8799] leading-relaxed">
+                  สร้าง QR PromptPay ระบุยอดเงินบนจอ iPad/มือถือ เงินเข้าบัญชีร้านโดยตรง พนักงานกดยืนยันรับเงินเอง
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPaymentProvider('beam');
+                  setPaymentNotice(null);
+                }}
+                className={`text-left p-4 rounded-2xl border-2 transition cursor-pointer space-y-1.5 ${
+                  paymentProvider === 'beam'
+                    ? 'border-[#118cd1] bg-[#e8f5fd]/60 shadow-xs'
+                    : 'border-[#eae3cf] bg-[#fef9ec]/40 hover:border-[#90d4ec]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-extrabold text-sm text-[#0d3a57]">
+                    <Smartphone className="w-4 h-4 text-[#118cd1]" />
+                    <span>Beam Checkout / Bolt+</span>
+                  </div>
+                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#118cd1]/15 text-[#118cd1]">
+                    ปิดบิลอัตโนมัติ
+                  </span>
+                </div>
+                <p className="text-xs text-[#6b8799] leading-relaxed">
+                  เชื่อมต่อ Beam API ยิงยอดเข้าเครื่อง Beam Bolt+ หรือสร้าง Dynamic QR แล้วรับ Webhook ปิดบิลอัตโนมัติ
+                </p>
+              </button>
+            </div>
+          </div>
+
+          {/* ตั้งค่าเฉพาะของ PromptPay ปกติ */}
+          {paymentProvider === 'promptpay_static' && (
+            <div className="bg-white rounded-2xl p-6 shadow-sm border border-[#eae3cf] space-y-4">
+              <h3 className="text-base font-extrabold text-[#0d3a57] flex items-center gap-2">
+                <QrCode className="w-4 h-4 text-[#118cd1]" />
+                ข้อมูลพร้อมเพย์ของร้าน
+              </h3>
+              <div>
+                <label className="block text-xs font-bold text-[#6b8799] mb-1.5">
+                  เบอร์พร้อมเพย์ / เลขบัตรประชาชน / เลขผู้เสียภาษี
+                </label>
+                <input
+                  type="text"
+                  value={promptPayNumber}
+                  onChange={(e) => setPromptPayNumber(e.target.value)}
+                  placeholder="เช่น 0812345678 หรือ 1234567890123"
+                  className="w-full max-w-md px-3.5 py-2.5 rounded-xl border-2 border-[#eae3cf] bg-white text-sm font-bold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
+                />
+                <p className="text-[11px] text-[#6b8799] mt-1">
+                  ใช้สำหรับสร้าง QR Code พร้อมยอดเงินอัตโนมัติในหน้า แคชเชียร์ POS
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* ตั้งค่าเฉพาะของ Beam Checkout / Beam Bolt+ */}
+          {paymentProvider === 'beam' && (
+            <div className="bg-white rounded-2xl p-6 shadow-sm border border-[#eae3cf] space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-base font-extrabold text-[#0d3a57] flex items-center gap-2">
+                    <Smartphone className="w-4 h-4 text-[#118cd1]" />
+                    ตั้งค่า Beam API (Merchant ID &amp; API Key)
+                  </h3>
+                  <p className="text-xs text-[#6b8799] mt-0.5">
+                    นำค่าจากหน้า Beam Lighthouse → เมนู <b>&lt;/&gt; นักพัฒนา (Developers)</b> มากรอกด้านล่าง
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <a
+                    href="https://lighthouse.beamcheckout.com"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-bold text-[#118cd1] bg-[#fef9ec] hover:bg-[#e8f5fd] border border-[#eae3cf] px-3 py-1.5 rounded-lg transition"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Beam Lighthouse
+                  </a>
+                  <a
+                    href="https://docs.beamcheckout.com/get-started/introduction"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-bold text-[#6b8799] bg-white hover:bg-[#fef9ec] border border-[#eae3cf] px-3 py-1.5 rounded-lg transition"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    คู่มือ API
+                  </a>
+                </div>
+              </div>
+
+              {/* โหมดการรับชำระ + สภาพแวดล้อม */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-[#6b8799] mb-1.5">
+                    โหมดการทำงาน (Beam Mode)
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setBeamMode('bolt_terminal')}
+                      className={`px-3 py-2.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
+                        beamMode === 'bolt_terminal'
+                          ? 'bg-[#118cd1] text-white border-[#118cd1]'
+                          : 'bg-[#fef9ec] text-[#0d3a57] border-[#eae3cf] hover:border-[#118cd1]'
+                      }`}
+                    >
+                      เครื่อง Beam Bolt+
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBeamMode('screen_qr')}
+                      className={`px-3 py-2.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
+                        beamMode === 'screen_qr'
+                          ? 'bg-[#118cd1] text-white border-[#118cd1]'
+                          : 'bg-[#fef9ec] text-[#0d3a57] border-[#eae3cf] hover:border-[#118cd1]'
+                      }`}
+                    >
+                      Dynamic QR บนจอ
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-[#6b8799] mb-1.5">
+                    สภาพแวดล้อม (Environment)
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setBeamEnvironment('sandbox')}
+                      className={`px-3 py-2.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
+                        beamEnvironment === 'sandbox'
+                          ? 'bg-amber-500 text-white border-amber-500'
+                          : 'bg-[#fef9ec] text-[#0d3a57] border-[#eae3cf] hover:border-amber-400'
+                      }`}
+                    >
+                      Sandbox (ทดสอบ)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBeamEnvironment('production')}
+                      className={`px-3 py-2.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
+                        beamEnvironment === 'production'
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-[#fef9ec] text-[#0d3a57] border-[#eae3cf] hover:border-emerald-400'
+                      }`}
+                    >
+                      Production (ใช้งานจริง)
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* ช่องกรอก Credentials */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-[#6b8799] mb-1.5">
+                    Merchant ID *
+                  </label>
+                  <input
+                    type="text"
+                    value={beamMerchantId}
+                    onChange={(e) => setBeamMerchantId(e.target.value)}
+                    placeholder="ดูที่มุมซ้ายบนใน Beam Lighthouse"
+                    className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#eae3cf] bg-white text-sm font-semibold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-[#6b8799] mb-1.5">
+                    API Key *
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showBeamApiKey ? 'text' : 'password'}
+                      value={beamApiKey}
+                      onChange={(e) => setBeamApiKey(e.target.value)}
+                      placeholder="ใส่ Beam API Key"
+                      className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border-2 border-[#eae3cf] bg-white text-sm font-semibold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowBeamApiKey((v) => !v)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6b8799] hover:text-[#0d3a57] cursor-pointer"
+                      title={showBeamApiKey ? 'ซ่อน API Key' : 'แสดง API Key'}
+                    >
+                      {showBeamApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                {beamMode === 'bolt_terminal' && (
+                  <div>
+                    <label className="block text-xs font-bold text-[#6b8799] mb-1.5">
+                      Terminal ID (เครื่อง Beam Bolt+) *
+                    </label>
+                    <input
+                      type="text"
+                      value={beamTerminalId}
+                      onChange={(e) => setBeamTerminalId(e.target.value)}
+                      placeholder="รหัสประจำเครื่อง Bolt+ ที่จับคู่ไว้"
+                      className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#eae3cf] bg-white text-sm font-semibold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-bold text-[#6b8799] mb-1.5">
+                    Webhook HMAC Key (สำหรับตรวจยืนยันการโอน)
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showBeamHmacKey ? 'text' : 'password'}
+                      value={beamHmacKey}
+                      onChange={(e) => setBeamHmacKey(e.target.value)}
+                      placeholder="ใส่ HMAC Key จากหน้า Webhook ใน Lighthouse"
+                      className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border-2 border-[#eae3cf] bg-white text-sm font-semibold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowBeamHmacKey((v) => !v)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6b8799] hover:text-[#0d3a57] cursor-pointer"
+                      title={showBeamHmacKey ? 'ซ่อน HMAC Key' : 'แสดง HMAC Key'}
+                    >
+                      {showBeamHmacKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-bold text-[#6b8799] mb-1.5">
+                    Payment Proxy / Webhook Worker URL (Cloudflare Worker ตัวกลาง)
+                  </label>
+                  <input
+                    type="url"
+                    value={beamWorkerUrl}
+                    onChange={(e) => setBeamWorkerUrl(e.target.value)}
+                    placeholder="เช่น https://pay.boothbook.workers.dev"
+                    className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#eae3cf] bg-white text-sm font-semibold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
+                  />
+                  <p className="text-[11px] text-[#6b8799] mt-1">
+                    URL ของ Cloudflare Worker ที่ใช้ส่งคำสั่งเข้า Beam API และรับ Webhook Event <code className="font-bold">charge.succeeded</code> กลับมาปิดบิลอัตโนมัติ
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {paymentNotice && (
+            <div
+              className={`p-3.5 rounded-xl text-xs font-bold flex items-center gap-2 ${
+                paymentNotice.type === 'ok'
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                  : 'bg-rose-50 text-rose-700 border border-rose-200'
+              }`}
+            >
+              {paymentNotice.type === 'ok' ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              )}
+              <span>{paymentNotice.msg}</span>
+            </div>
+          )}
+
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              className="inline-flex items-center gap-2 bg-[#118cd1] hover:bg-[#0e76b2] text-white font-extrabold px-5 py-2.5 rounded-xl text-xs shadow-sm transition cursor-pointer"
+            >
+              <Check className="w-4 h-4" /> บันทึกการตั้งค่า Payment
+            </button>
+          </div>
+        </form>
       )}
 
       {settingsSubTab === 'theme' && (
