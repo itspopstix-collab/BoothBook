@@ -6,6 +6,7 @@ import {
   BeamPaymentMode,
   CloudStorageBackend,
   ManagedAppUser,
+  PaymentGatewayBrand,
   PaymentProviderId,
   SavedColorPattern,
 } from '../types';
@@ -104,9 +105,14 @@ export const SettingsView: React.FC<Props> = ({
   // Sub-tab ภายในหน้าตั้งค่า
   const [settingsSubTab, setSettingsSubTab] = useState<'shop' | 'general' | 'payment' | 'users' | 'theme'>('shop');
 
-  // Payment Gateway Settings (PromptPay / Beam Bolt+)
+  // Payment Gateway Settings (PromptPay / Payment Gateway)
   const [paymentProvider, setPaymentProvider] = useState<PaymentProviderId>(
-    state.settings.paymentConfig?.provider || 'promptpay_static'
+    state.settings.paymentConfig?.provider === 'beam'
+      ? 'gateway'
+      : state.settings.paymentConfig?.provider || 'promptpay_static'
+  );
+  const [gatewayBrand, setGatewayBrand] = useState<PaymentGatewayBrand>(
+    state.settings.paymentConfig?.gatewayBrand || 'beam'
   );
   const [beamEnvironment, setBeamEnvironment] = useState<BeamEnvironment>(
     state.settings.paymentConfig?.beamEnvironment || 'sandbox'
@@ -133,9 +139,11 @@ export const SettingsView: React.FC<Props> = ({
   const [showBeamHmacKey, setShowBeamHmacKey] = useState(false);
   const [paymentNotice, setPaymentNotice] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
 
+  const isGatewaySelected = paymentProvider === 'gateway' || paymentProvider === 'beam';
+
   const handleSavePaymentSettings = (e: React.FormEvent) => {
     e.preventDefault();
-    if (paymentProvider === 'beam') {
+    if (isGatewaySelected && gatewayBrand === 'beam') {
       if (!beamMerchantId.trim() || !beamApiKey.trim()) {
         setPaymentNotice({
           type: 'err',
@@ -157,7 +165,8 @@ export const SettingsView: React.FC<Props> = ({
         ...prev.settings,
         promptPayNumber: promptPayNumber.trim(),
         paymentConfig: {
-          provider: paymentProvider,
+          provider: isGatewaySelected ? 'gateway' : 'promptpay_static',
+          gatewayBrand,
           beamEnvironment,
           beamMode,
           beamMerchantId: beamMerchantId.trim(),
@@ -168,12 +177,17 @@ export const SettingsView: React.FC<Props> = ({
         },
       },
     }));
+    const gatewayLabelMap: Record<PaymentGatewayBrand, string> = {
+      beam: `Beam (${beamEnvironment === 'sandbox' ? 'Sandbox' : 'Production'})`,
+      opn: 'Opn Payments (Omise)',
+      bank_api: 'Bank API (SCB / KBank / BBL)',
+      custom: 'Custom Gateway API',
+    };
     setPaymentNotice({
       type: 'ok',
-      msg:
-        paymentProvider === 'beam'
-          ? `บันทึกการตั้งค่า Beam (${beamEnvironment === 'sandbox' ? 'Sandbox' : 'Production'}) เรียบร้อยแล้ว`
-          : 'บันทึกการตั้งค่า PromptPay QR เรียบร้อยแล้ว',
+      msg: isGatewaySelected
+        ? `บันทึกการตั้งค่า Payment Gateway — ${gatewayLabelMap[gatewayBrand]} เรียบร้อยแล้ว`
+        : 'บันทึกการตั้งค่า PromptPay QR เรียบร้อยแล้ว',
     });
   };
 
@@ -1200,11 +1214,11 @@ export const SettingsView: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => {
-                  setPaymentProvider('beam');
+                  setPaymentProvider('gateway');
                   setPaymentNotice(null);
                 }}
                 className={`text-left p-4 rounded-2xl border-2 transition cursor-pointer space-y-1.5 ${
-                  paymentProvider === 'beam'
+                  isGatewaySelected
                     ? 'border-[#118cd1] bg-[#e8f5fd]/60 shadow-xs'
                     : 'border-[#eae3cf] bg-[#fef9ec]/40 hover:border-[#90d4ec]'
                 }`}
@@ -1212,14 +1226,14 @@ export const SettingsView: React.FC<Props> = ({
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 font-extrabold text-sm text-[#0d3a57]">
                     <Smartphone className="w-4 h-4 text-[#118cd1]" />
-                    <span>Beam Checkout / Bolt+</span>
+                    <span>Payment Gateway / เครื่องรับชำระเงิน</span>
                   </div>
                   <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#118cd1]/15 text-[#118cd1]">
                     ปิดบิลอัตโนมัติ
                   </span>
                 </div>
                 <p className="text-xs text-[#6b8799] leading-relaxed">
-                  เชื่อมต่อ Beam API ยิงยอดเข้าเครื่อง Beam Bolt+ หรือสร้าง Dynamic QR แล้วรับ Webhook ปิดบิลอัตโนมัติ
+                  เชื่อมต่อ Payment Gateway หรือ API ธนาคาร เพื่อยิงยอดเข้าเครื่องรูด/POS พกพา หรือสร้าง Dynamic QR แล้วปิดบิลอัตโนมัติ
                 </p>
               </button>
             </div>
@@ -1250,10 +1264,67 @@ export const SettingsView: React.FC<Props> = ({
             </div>
           )}
 
-          {/* ตั้งค่าเฉพาะของ Beam Checkout / Beam Bolt+ */}
-          {paymentProvider === 'beam' && (
+          {/* ตั้งค่าเฉพาะของ Payment Gateway / เครื่องรับชำระเงิน */}
+          {isGatewaySelected && (
             <div className="bg-white rounded-2xl p-6 shadow-sm border border-[#eae3cf] space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              {/* เลือกผู้ให้บริการ Gateway */}
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-[#6b8799]">
+                  ผู้ให้บริการ (Payment Provider)
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {(
+                    [
+                      { id: 'beam', label: 'Beam / Bolt+', ready: true },
+                      { id: 'opn', label: 'Opn (Omise)', ready: false },
+                      { id: 'bank_api', label: 'Bank API', ready: false },
+                      { id: 'custom', label: 'อื่นๆ (Custom)', ready: false },
+                    ] as { id: PaymentGatewayBrand; label: string; ready: boolean }[]
+                  ).map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setGatewayBrand(item.id);
+                        setPaymentNotice(null);
+                      }}
+                      className={`px-3 py-2.5 rounded-xl border text-xs font-extrabold transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                        gatewayBrand === item.id
+                          ? 'bg-[#118cd1] text-white border-[#118cd1]'
+                          : 'bg-[#fef9ec] text-[#0d3a57] border-[#eae3cf] hover:border-[#118cd1]'
+                      }`}
+                    >
+                      <span>{item.label}</span>
+                      {!item.ready && (
+                        <span
+                          className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold ${
+                            gatewayBrand === item.id
+                              ? 'bg-white/20 text-white'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          เร็วๆ นี้
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {gatewayBrand !== 'beam' && (
+                <div className="rounded-xl bg-[#fef9ec] border border-dashed border-[#eae3cf] p-5 text-center space-y-1.5">
+                  <div className="text-sm font-extrabold text-[#0d3a57]">
+                    กำลังเตรียมรองรับการเชื่อมต่อผู้ให้บริการนี้
+                  </div>
+                  <p className="text-xs text-[#6b8799]">
+                    ปัจจุบันพร้อมตั้งค่า <b>Beam / Bolt+</b> แล้ว หากต้องการเชื่อมผู้ให้บริการอื่น (เช่น Opn, SCB/KBank API หรือเครื่อง EDC รุ่นอื่น) สามารถเพิ่มปลั๊กอินต่อยอดจากหน้านี้ได้ทันที
+                  </p>
+                </div>
+              )}
+
+              {gatewayBrand === 'beam' && (
+              <>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#eae3cf]">
                 <div>
                   <h3 className="text-base font-extrabold text-[#0d3a57] flex items-center gap-2">
                     <Smartphone className="w-4 h-4 text-[#118cd1]" />
@@ -1440,6 +1511,8 @@ export const SettingsView: React.FC<Props> = ({
                   </p>
                 </div>
               </div>
+              </>
+              )}
             </div>
           )}
 

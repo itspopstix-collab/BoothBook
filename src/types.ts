@@ -340,12 +340,14 @@ export interface SavedColorPattern {
   createdAt: string;
 }
 
-export type PaymentProviderId = 'promptpay_static' | 'beam';
+export type PaymentProviderId = 'promptpay_static' | 'gateway' | 'beam';
+export type PaymentGatewayBrand = 'beam' | 'opn' | 'bank_api' | 'custom';
 export type BeamPaymentMode = 'bolt_terminal' | 'screen_qr';
 export type BeamEnvironment = 'sandbox' | 'production';
 
 export interface PaymentGatewayConfig {
   provider: PaymentProviderId;
+  gatewayBrand?: PaymentGatewayBrand;
   beamEnvironment?: BeamEnvironment;
   beamMode?: BeamPaymentMode;
   beamMerchantId?: string;
