@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { AppDatabaseState, PosSaleRow, SellingOption } from '../types';
 import { getEffectivePriceCategories, getRecipeSellingPrice } from '../services/fifoEngine';
 import { generatePromptPayPayload, generateQrDataUrl } from '../services/promptpay';
+import { createEdcPaymentViaWorker, pollEdcPaymentStatusViaWorker } from '../services/paymentVault';
 import { getActiveBackend, queuePosSaleAndSync } from '../services/offlineSync';
 import { formatBaht } from '../services/storage';
 import { describePricingMode } from './SellingOptionsManager';
@@ -11,6 +12,9 @@ import {
   CheckCircle,
   QrCode,
   Banknote,
+  CreditCard,
+  AlertCircle,
+  Loader2,
   Plus,
   Minus,
   RefreshCw,
@@ -52,11 +56,35 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
   onPendingChange,
 }) => {
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [payMethod, setPayMethod] = useState<'cash' | 'qr'>('qr');
+  const [payMethod, setPayMethod] = useState<'cash' | 'qr' | 'edc'>('qr');
   const [cashReceived, setCashReceived] = useState<number>(0);
   const [qrImageUrl, setQrImageUrl] = useState<string>('');
   const [activeCatJump, setActiveCatJump] = useState<string>('');
   const categorySectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  // EDC Auto-Close Payment Modal state
+  const [edcSession, setEdcSession] = useState<{
+    status: 'creating' | 'waiting' | 'succeeded' | 'error';
+    orderBatchId: string;
+    amount: number;
+    chargeId?: string;
+    mode?: 'qr' | 'terminal';
+    qrImageUrl?: string;
+    message?: string;
+    error?: string;
+  } | null>(null);
+  const edcPollTimerRef = useRef<number | null>(null);
+  const edcClosingRef = useRef(false);
+
+  const paymentConfig = state.settings.paymentConfig;
+  const edcBrandLabelMap: Record<string, string> = {
+    beam: 'Beam / Bolt+',
+    opn: 'Opn (Omise)',
+    stripe: 'Stripe',
+    '2c2p': '2C2P',
+  };
+  const edcBrandLabel = edcBrandLabelMap[paymentConfig?.gatewayBrand || 'beam'] || 'Payment Gateway';
+  const isEdcConfigured = Boolean(paymentConfig?.encryptedCredentials);
 
   const handleJumpToCategory = (cat: string) => {
     setActiveCatJump(cat);
@@ -390,7 +418,18 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
     );
   };
 
-  const handleConfirmOrder = async () => {
+  const generateOrderBatchId = () => {
+    const now = new Date();
+    const dateStr = now.toISOString().slice(0, 10);
+    return `${dateStr.replace(/-/g, '').slice(2)}-${String(
+      (activeEvent.posSales?.length || 0) + 1
+    ).padStart(3, '0')}`;
+  };
+
+  const finalizeOrder = async (
+    paymentLabel: 'QR' | 'Cash' | 'EDC',
+    presetOrderBatchId?: string
+  ) => {
     if (cart.length === 0 || isSubmitting) return;
     if (!activeEvent.id) {
       alert('ยังไม่มีบูธที่เปิดขายอยู่ (หรือบูธทั้งหมดถูกล็อคแล้ว) กรุณาสร้างหรือปลดล็อคบูธในแท็บ "ออกบูธ & P&L" ก่อนครับ');
@@ -402,9 +441,7 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
       const now = new Date();
       const dateStr = now.toISOString().slice(0, 10);
       const timeStr = now.toLocaleTimeString('en-GB');
-      const orderBatchId = `${dateStr.replace(/-/g, '').slice(2)}-${String(
-        (activeEvent.posSales?.length || 0) + 1
-      ).padStart(3, '0')}`;
+      const orderBatchId = presetOrderBatchId || generateOrderBatchId();
 
       let seq = 0;
       let allSynced = true;
@@ -426,7 +463,7 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
             flavor2: item.flavor2 || '',
             category1: item.category1 || item.category,
             category2: item.category2 || '',
-            payment: payMethod === 'qr' ? 'QR' : 'Cash',
+            payment: paymentLabel,
             amount: item.unitPrice,
             discountAmount: 0,
             deductedPackagingIds: activeDeductedPkgIds,
@@ -444,8 +481,8 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
         getActiveBackend(state.settings) === 'google_sheets' ? 'Google Sheets' : 'Supabase';
       setSuccessToast(
         allSynced
-          ? `บันทึก #${orderBatchId} เรียบร้อย (${formatBaht(cartTotal)}) · ซิงค์ ${backendName} แล้ว`
-          : `บันทึก #${orderBatchId} ลงเครื่องแล้ว (${formatBaht(cartTotal)}) · รอซิงค์เมื่อต่อเน็ต (${latestPending} รายการ)`
+          ? `ปิดบิล #${orderBatchId} (${paymentLabel}) เรียบร้อย (${formatBaht(cartTotal)}) · ซิงค์ ${backendName} แล้ว`
+          : `บันทึก #${orderBatchId} (${paymentLabel}) ลงเครื่องแล้ว (${formatBaht(cartTotal)}) · รอซิงค์เมื่อต่อเน็ต (${latestPending} รายการ)`
       );
       setCart([]);
       setCashReceived(0);
@@ -455,6 +492,148 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const stopEdcPolling = () => {
+    if (edcPollTimerRef.current !== null) {
+      window.clearInterval(edcPollTimerRef.current);
+      edcPollTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => stopEdcPolling();
+  }, []);
+
+  const startEdcCheckout = async () => {
+    if (cart.length === 0 || isSubmitting) return;
+    if (!activeEvent.id) {
+      alert('ยังไม่มีบูธที่เปิดขายอยู่ (หรือบูธทั้งหมดถูกล็อคแล้ว) กรุณาสร้างหรือปลดล็อคบูธในแท็บ "ออกบูธ & P&L" ก่อนครับ');
+      return;
+    }
+
+    stopEdcPolling();
+    edcClosingRef.current = false;
+    const orderBatchId = generateOrderBatchId();
+
+    if (!paymentConfig?.encryptedCredentials) {
+      setEdcSession({
+        status: 'error',
+        orderBatchId,
+        amount: cartTotal,
+        error: 'ยังไม่ได้ตั้งค่า Payment Gateway (กรุณาไปที่ ตั้งค่า → Payment เพื่อบันทึกคีย์ Beam / Opn / Stripe / 2C2P ก่อนใช้งาน)',
+      });
+      return;
+    }
+
+    setEdcSession({
+      status: 'creating',
+      orderBatchId,
+      amount: cartTotal,
+      message: `กำลังส่งคำสั่งไปยัง ${edcBrandLabel}...`,
+    });
+
+    try {
+      const created = await createEdcPaymentViaWorker({
+        config: paymentConfig,
+        amount: cartTotal,
+        orderId: orderBatchId,
+      });
+
+      let displayQrUrl = created.qrImageUrl;
+      if (!displayQrUrl && created.qrPayload) {
+        try {
+          displayQrUrl = await generateQrDataUrl(created.qrPayload);
+        } catch {
+          displayQrUrl = undefined;
+        }
+      }
+
+      if (created.status === 'succeeded') {
+        edcClosingRef.current = true;
+        setEdcSession({
+          status: 'succeeded',
+          orderBatchId,
+          amount: cartTotal,
+          chargeId: created.chargeId,
+          mode: created.mode,
+          qrImageUrl: displayQrUrl,
+          message: 'ได้รับเงินเรียบร้อย! กำลังปิดบิลอัตโนมัติ...',
+        });
+        await finalizeOrder('EDC', orderBatchId);
+        setTimeout(() => setEdcSession(null), 900);
+        return;
+      }
+
+      setEdcSession({
+        status: 'waiting',
+        orderBatchId,
+        amount: cartTotal,
+        chargeId: created.chargeId,
+        mode: created.mode,
+        qrImageUrl: displayQrUrl,
+        message:
+          created.message ||
+          (created.mode === 'terminal'
+            ? `ส่งยอดไปที่เครื่อง ${edcBrandLabel} แล้ว กรุณารอลูกค้าชำระเงิน`
+            : `สแกน QR เพื่อชำระเงินผ่าน ${edcBrandLabel}`),
+      });
+
+      // Poll every 2.5 seconds until gateway confirms payment
+      edcPollTimerRef.current = window.setInterval(async () => {
+        if (edcClosingRef.current) return;
+        try {
+          const poll = await pollEdcPaymentStatusViaWorker({
+            config: paymentConfig,
+            chargeId: created.chargeId,
+          });
+          if (poll.status === 'succeeded' && !edcClosingRef.current) {
+            edcClosingRef.current = true;
+            stopEdcPolling();
+            setEdcSession((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    status: 'succeeded',
+                    message: 'ได้รับเงินเรียบร้อย! กำลังปิดบิลอัตโนมัติ...',
+                  }
+                : null
+            );
+            await finalizeOrder('EDC', orderBatchId);
+            setTimeout(() => setEdcSession(null), 900);
+          } else if (poll.status === 'failed' && !edcClosingRef.current) {
+            stopEdcPolling();
+            setEdcSession((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    status: 'error',
+                    error: `รายการชำระเงินไม่สำเร็จหรือหมดอายุ (${poll.rawStatus})`,
+                  }
+                : null
+            );
+          }
+        } catch {
+          // Transient polling hiccup: keep waiting until next tick or user cancels
+        }
+      }, 2500);
+    } catch (err: any) {
+      stopEdcPolling();
+      setEdcSession({
+        status: 'error',
+        orderBatchId,
+        amount: cartTotal,
+        error: err?.message || `ไม่สามารถเชื่อมต่อ ${edcBrandLabel} ได้ กรุณาลองใหม่อีกครั้งหรือสลับไปวิธีอื่น`,
+      });
+    }
+  };
+
+  const handleConfirmOrder = async () => {
+    if (payMethod === 'edc') {
+      await startEdcCheckout();
+      return;
+    }
+    await finalizeOrder(payMethod === 'qr' ? 'QR' : 'Cash');
   };
 
   return (
@@ -945,17 +1124,17 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
           {/* Payment Method Selector */}
           <div className="space-y-3">
             <span className="text-xs font-bold text-[#6b8799]">เลือกช่องทางชำระเงิน</span>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => setPayMethod('qr')}
-                className={`py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                className={`py-2.5 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                   payMethod === 'qr'
                     ? 'bg-[#118cd1] text-white shadow-sm'
                     : 'bg-[#fef9ec] text-[#0d3a57] hover:bg-[#f6eed5]'
                 }`}
               >
-                <QrCode className="w-4 h-4" /> สแกน QR
+                <QrCode className="w-4 h-4 shrink-0" /> QR
               </button>
               <button
                 type="button"
@@ -963,13 +1142,24 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
                   setPayMethod('cash');
                   setCashReceived(cartTotal);
                 }}
-                className={`py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                className={`py-2.5 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                   payMethod === 'cash'
                     ? 'bg-[#118cd1] text-white shadow-sm'
                     : 'bg-[#fef9ec] text-[#0d3a57] hover:bg-[#f6eed5]'
                 }`}
               >
-                <Banknote className="w-4 h-4" /> เงินสด
+                <Banknote className="w-4 h-4 shrink-0" /> เงินสด
+              </button>
+              <button
+                type="button"
+                onClick={() => setPayMethod('edc')}
+                className={`py-2.5 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  payMethod === 'edc'
+                    ? 'bg-[#118cd1] text-white shadow-sm'
+                    : 'bg-[#fef9ec] text-[#0d3a57] hover:bg-[#f6eed5]'
+                }`}
+              >
+                <CreditCard className="w-4 h-4 shrink-0" /> EDC
               </button>
             </div>
           </div>
@@ -1035,6 +1225,32 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
             </div>
           )}
 
+          {/* EDC Payment Info Box */}
+          {payMethod === 'edc' && cartTotal > 0 && (
+            <div className="p-3.5 bg-[#fef9ec] rounded-xl border border-[#eae3cf] space-y-1.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-extrabold text-[#0d3a57] flex items-center gap-1.5">
+                  <CreditCard className="w-4 h-4 text-[#118cd1]" />
+                  {edcBrandLabel}
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                    isEdcConfigured
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-amber-100 text-amber-800'
+                  }`}
+                >
+                  {isEdcConfigured ? 'พร้อมปิดบิลอัตโนมัติ' : 'ยังไม่ตั้งค่าคีย์'}
+                </span>
+              </div>
+              <p className="text-[11px] text-[#6b8799] leading-relaxed">
+                {isEdcConfigured
+                  ? 'กดปุ่มคิดเงินด้านล่าง ระบบจะยิง API สร้าง QR / ส่งยอดเข้าเครื่อง แล้วรอสัญญาณรับเงินเพื่อปิดบิลให้อัตโนมัติ'
+                  : 'ไปที่แท็บ ตั้งค่า → Payment เพื่อบันทึกคีย์ของ Beam / Opn (Omise) / Stripe / 2C2P ก่อนใช้งาน'}
+              </p>
+            </div>
+          )}
+
           {/* Confirm Button */}
           <button
             type="button"
@@ -1047,14 +1263,20 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
             className={`w-full py-3.5 rounded-xl font-black text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
               cart.length > 0 &&
               !isSubmitting &&
-              (payMethod === 'qr' || cashReceived >= cartTotal)
-                ? 'bg-[#1a9a5b] hover:bg-[#15824c] text-white shadow-lg active:scale-98'
+              (payMethod === 'qr' || payMethod === 'edc' || cashReceived >= cartTotal)
+                ? payMethod === 'edc'
+                  ? 'bg-[#118cd1] hover:bg-[#0e76b2] text-white shadow-lg active:scale-98'
+                  : 'bg-[#1a9a5b] hover:bg-[#15824c] text-white shadow-lg active:scale-98'
                 : 'bg-gray-200 text-gray-400 cursor-not-allowed'
             }`}
           >
             {isSubmitting ? (
               <>
-                <RefreshCw className="w-4 h-4 animate-spin" /> กำลังบันทึกลง Supabase...
+                <RefreshCw className="w-4 h-4 animate-spin" /> กำลังบันทึกออเดอร์...
+              </>
+            ) : payMethod === 'edc' ? (
+              <>
+                <CreditCard className="w-4 h-4" /> คิดเงินผ่าน EDC ({formatBaht(cartTotal)})
               </>
             ) : (
               <>
@@ -1064,6 +1286,173 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
           </button>
         </div>
       </div>
+
+      {/* EDC Auto-Close Payment Modal */}
+      {edcSession && (
+        <div className="fixed inset-0 z-50 bg-[#0d3a57]/55 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-[#eae3cf] space-y-5">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="text-xs font-extrabold text-[#118cd1] uppercase tracking-wide">
+                  EDC · {edcBrandLabel}
+                </div>
+                <h3 className="text-lg font-black text-[#0d3a57]">
+                  บิล #{edcSession.orderBatchId} · {formatBaht(edcSession.amount)}
+                </h3>
+              </div>
+              {edcSession.status !== 'succeeded' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopEdcPolling();
+                    setEdcSession(null);
+                  }}
+                  className="p-1.5 rounded-lg text-[#6b8799] hover:bg-[#fef9ec] cursor-pointer"
+                  title="ปิดหน้าต่าง"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              )}
+            </div>
+
+            {edcSession.status === 'creating' && (
+              <div className="py-10 flex flex-col items-center justify-center text-center space-y-3">
+                <Loader2 className="w-10 h-10 text-[#118cd1] animate-spin" />
+                <div className="text-sm font-extrabold text-[#0d3a57]">
+                  {edcSession.message || 'กำลังส่งคำสั่งไปยัง Payment Gateway...'}
+                </div>
+                <p className="text-xs text-[#6b8799]">กรุณารอสักครู่</p>
+              </div>
+            )}
+
+            {edcSession.status === 'waiting' && (
+              <div className="space-y-4">
+                <div className="p-5 rounded-2xl bg-[#fef9ec] border-2 border-[#118cd1]/25 flex flex-col items-center justify-center text-center space-y-3">
+                  {edcSession.qrImageUrl ? (
+                    <img
+                      src={edcSession.qrImageUrl}
+                      alt="Dynamic Payment QR"
+                      className="w-52 h-52 rounded-xl bg-white p-2 shadow-sm object-contain"
+                    />
+                  ) : (
+                    <div className="w-20 h-20 rounded-2xl bg-[#118cd1]/10 flex items-center justify-center text-[#118cd1]">
+                      <CreditCard className="w-10 h-10" />
+                    </div>
+                  )}
+
+                  <div className="text-sm font-extrabold text-[#0d3a57]">
+                    {edcSession.message}
+                  </div>
+
+                  <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#eae3cf] text-xs font-bold text-[#118cd1]">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    กำลังรอสัญญาณรับเงิน... (ปิดบิลอัตโนมัติ)
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      stopEdcPolling();
+                      setEdcSession(null);
+                      setPayMethod('qr');
+                    }}
+                    className="py-2.5 px-3 rounded-xl bg-[#fef9ec] hover:bg-[#f6eed5] text-[#0d3a57] border border-[#eae3cf] text-xs font-extrabold cursor-pointer"
+                  >
+                    สลับไป QR ปกติ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      stopEdcPolling();
+                      setEdcSession(null);
+                      setPayMethod('cash');
+                      setCashReceived(cartTotal);
+                    }}
+                    className="py-2.5 px-3 rounded-xl bg-[#fef9ec] hover:bg-[#f6eed5] text-[#0d3a57] border border-[#eae3cf] text-xs font-extrabold cursor-pointer"
+                  >
+                    สลับไปเงินสด
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopEdcPolling();
+                    setEdcSession(null);
+                  }}
+                  className="w-full py-2 text-xs font-bold text-[#6b8799] hover:text-rose-600 cursor-pointer"
+                >
+                  ยกเลิกและกลับไปหน้าบิล
+                </button>
+              </div>
+            )}
+
+            {edcSession.status === 'succeeded' && (
+              <div className="py-10 flex flex-col items-center justify-center text-center space-y-3">
+                <div className="w-14 h-14 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600">
+                  <CheckCircle className="w-9 h-9" />
+                </div>
+                <div className="text-base font-black text-emerald-700">
+                  รับเงินเรียบร้อยแล้ว!
+                </div>
+                <p className="text-xs text-[#6b8799]">
+                  {edcSession.message || 'กำลังปิดบิลและบันทึกข้อมูลอัตโนมัติ...'}
+                </p>
+              </div>
+            )}
+
+            {edcSession.status === 'error' && (
+              <div className="space-y-4">
+                <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-2.5 text-xs text-rose-800">
+                  <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <div className="font-black text-sm text-rose-900">
+                      ไม่สามารถสร้างรายการผ่าน EDC ได้
+                    </div>
+                    <p className="font-semibold leading-relaxed">{edcSession.error}</p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={startEdcCheckout}
+                  className="w-full py-3 rounded-xl bg-[#118cd1] hover:bg-[#0e76b2] text-white font-black text-xs flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+                >
+                  <RefreshCw className="w-4 h-4" /> ลองยิง EDC อีกครั้ง
+                </button>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      stopEdcPolling();
+                      setEdcSession(null);
+                      setPayMethod('qr');
+                    }}
+                    className="py-2.5 px-3 rounded-xl bg-[#fef9ec] hover:bg-[#f6eed5] text-[#0d3a57] border border-[#eae3cf] text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <QrCode className="w-3.5 h-3.5 text-[#118cd1]" /> สลับไป QR ปกติ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      stopEdcPolling();
+                      setEdcSession(null);
+                      setPayMethod('cash');
+                      setCashReceived(cartTotal);
+                    }}
+                    className="py-2.5 px-3 rounded-xl bg-[#fef9ec] hover:bg-[#f6eed5] text-[#0d3a57] border border-[#eae3cf] text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Banknote className="w-3.5 h-3.5 text-[#1a9a5b]" /> สลับไปเงินสด
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
