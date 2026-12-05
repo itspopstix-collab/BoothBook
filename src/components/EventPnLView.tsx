@@ -2654,7 +2654,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                         : 'text-[#6b8799]'
                     }`}
                   >
-                    1. คิดเฉพาะรสและชิ้นที่ขายใน POS อัตโนมัติ
+                    คิดตามรายการที่ขายผ่าน POS
                   </button>
                   <button
                     type="button"
@@ -2665,7 +2665,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                         : 'text-[#6b8799]'
                     }`}
                   >
-                    2. เลือกรสที่ทำไปออกบูธนี้ (คิดตามจำนวนหม้อที่ผลิต)
+                    คิดตามจำนวนรอบที่ผลิต
                   </button>
                 </div>
                 <span className="text-sm font-extrabold text-[#118cd1]">
