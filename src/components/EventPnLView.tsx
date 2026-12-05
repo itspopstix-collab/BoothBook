@@ -132,6 +132,33 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
   const [isIngredientVendorExpanded, setIsIngredientVendorExpanded] = useState(false);
   const [collapsedFlavors, setCollapsedFlavors] = useState<Record<string, boolean>>({});
   const [collapsedBatches, setCollapsedBatches] = useState<Record<string, boolean>>({});
+  const [selectedFlavorRows, setSelectedFlavorRows] = useState<string[]>([]);
+
+  const handleSetFlavorCostModes = (flavorNames: string[], mode: 'formula' | 'manual') => {
+    if (!selectedEvent || flavorNames.length === 0) return;
+    onUpdateState((prev) => ({
+      ...prev,
+      events: prev.events.map((ev) => {
+        if (ev.id !== selectedEvent.id) return ev;
+        const nextOverrides = { ...(ev.flavorCostModeOverrides || {}) };
+        for (const name of flavorNames) {
+          nextOverrides[name] = mode;
+        }
+        return {
+          ...ev,
+          flavorCostModeOverrides: nextOverrides,
+        };
+      }),
+    }));
+  };
+
+  const toggleSelectFlavorRow = (flavorName: string) => {
+    setSelectedFlavorRows((prev) =>
+      prev.includes(flavorName)
+        ? prev.filter((n) => n !== flavorName)
+        : [...prev, flavorName]
+    );
+  };
 
   const toggleFlavorCollapse = (recipeId: string) => {
     setCollapsedFlavors((prev) => ({
@@ -2959,12 +2986,74 @@ const isBatchCollapsed = collapsedBatches[batch.id];
             )}
 
 
+            {/* แถบเปลี่ยนวิธีคำนวณต้นทุนทีเดียวหลายรายการ (Bulk Action) */}
+            {(() => {
+              const visibleNames = pnl.flavorSummaries.map((f) => f.flavorName);
+              const activeSelected = selectedFlavorRows.filter((n) => visibleNames.includes(n));
+              if (activeSelected.length === 0) return null;
+              return (
+                <div className="bg-[#e8f5fd] border border-[#90d4ec] rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-extrabold text-[#0d3a57]">
+                    เลือกแล้ว {activeSelected.length} รายการ — เปลี่ยนวิธีคำนวณต้นทุนพร้อมกัน:
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleSetFlavorCostModes(activeSelected, 'formula');
+                        setSelectedFlavorRows([]);
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-[#118cd1] hover:bg-[#0e76b2] text-white font-extrabold cursor-pointer transition"
+                    >
+                      ใช้ต้นทุนตามสูตร
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleSetFlavorCostModes(activeSelected, 'manual');
+                        setSelectedFlavorRows([]);
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold cursor-pointer transition"
+                    >
+                      ใช้ต้นทุนระบุเอง
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedFlavorRows([])}
+                      className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#fef9ec] border border-[#eae3cf] text-[#6b8799] font-bold cursor-pointer"
+                    >
+                      ล้างการเลือก
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-sm">
                 <thead>
                   <tr className="border-b-2 border-[#eae3cf] text-xs text-[#6b8799] uppercase">
+                    <th className="py-2.5 px-2.5 w-9 text-center">
+                      <input
+                        type="checkbox"
+                        aria-label="เลือกทุกรายการ"
+                        checked={
+                          pnl.flavorSummaries.length > 0 &&
+                          pnl.flavorSummaries.every((f) => selectedFlavorRows.includes(f.flavorName))
+                        }
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedFlavorRows(pnl.flavorSummaries.map((f) => f.flavorName));
+                          } else {
+                            setSelectedFlavorRows([]);
+                          }
+                        }}
+                        className="w-4 h-4 accent-[#118cd1] rounded cursor-pointer"
+                      />
+                    </th>
                     <th className="py-2.5 px-3">สินค้า (Flavor)</th>
                     <th className="py-2.5 px-3">หมวด</th>
+                    <th className="py-2.5 px-3">วิธีคำนวณต้นทุน</th>
                     <th className="py-2.5 px-3 text-right">เทียบเท่าถ้วยเต็ม</th>
                     <th className="py-2.5 px-3 text-right">ยอดขายรสนี้</th>
                     <th className="py-2.5 px-3 text-right">ต้นทุนวัตถุดิบ</th>
@@ -2976,8 +3065,23 @@ const isBatchCollapsed = collapsedBatches[batch.id];
                     const gross = fl.revenueAttributed - fl.ingredientCost;
                     const margin =
                       fl.revenueAttributed > 0 ? (gross / fl.revenueAttributed) * 100 : 0;
+                    const rowMode = fl.costModeUsed || 'formula';
+                    const isChecked = selectedFlavorRows.includes(fl.flavorName);
                     return (
-                      <tr key={fl.flavorName} className="hover:bg-[#fef9ec]/60">
+                      <tr
+                        key={fl.flavorName}
+                        className={`transition ${
+                          isChecked ? 'bg-[#e8f5fd]/45' : 'hover:bg-[#fef9ec]/60'
+                        }`}
+                      >
+                        <td className="py-2.5 px-2.5 text-center">
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => toggleSelectFlavorRow(fl.flavorName)}
+                            className="w-4 h-4 accent-[#118cd1] rounded cursor-pointer"
+                          />
+                        </td>
                         <td className="py-2.5 px-3 font-extrabold text-[#0d3a57]">
                           {fl.flavorName}
                         </td>
@@ -2985,6 +3089,27 @@ const isBatchCollapsed = collapsedBatches[batch.id];
                           <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-[#90d4ec]/30 text-[#0d3a57]">
                             {fl.category}
                           </span>
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <select
+                            value={rowMode}
+                            onChange={(e) =>
+                              handleSetFlavorCostModes(
+                                [fl.flavorName],
+                                e.target.value as 'formula' | 'manual'
+                              )
+                            }
+                            className={`text-xs font-bold rounded-lg px-2.5 py-1.5 border focus:outline-none focus:border-[#118cd1] cursor-pointer ${
+                              rowMode === 'manual'
+                                ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                                : 'bg-[#fef9ec] border-[#eae3cf] text-[#0d3a57]'
+                            }`}
+                          >
+                            <option value="formula">ตามสูตรวัตถุดิบ</option>
+                            <option value="manual">
+                              ระบุต้นทุนเอง ({formatBaht(fl.manualUnitCost || 0)}/ชิ้น)
+                            </option>
+                          </select>
                         </td>
                         <td className="py-2.5 px-3 text-right font-bold text-[#118cd1]">
                           {fl.equivalentFullCups.toFixed(1)} ชิ้น

@@ -566,24 +566,52 @@ function computeSingleEventFifo(
     const snapMatches = effectiveRecipes.filter((r) => normalizeFlavorKey(r.name) === key);
     const snapMatch = snapMatches.find((r) => r.ingredients.length > 0) || snapMatches[0];
     const masterMatches = state.recipes.filter((r) => normalizeFlavorKey(r.name) === key);
-    const masterMatch = masterMatches.find((r) => r.ingredients.length > 0) || masterMatches[0];
+    const masterMatch =
+      masterMatches.find((r) => r.ingredients.length > 0 || r.costMode === 'manual' || (r.manualUnitCost || 0) > 0) ||
+      masterMatches[0];
+    const hasUsableCostData = (r?: FlavorRecipe) =>
+      Boolean(r && (r.ingredients.length > 0 || r.costMode === 'manual' || (r.manualUnitCost || 0) > 0));
     const base = ev.isLocked
-      ? snapMatch && snapMatch.ingredients.length > 0
+      ? hasUsableCostData(snapMatch)
         ? snapMatch
-        : masterMatch && masterMatch.ingredients.length > 0
+        : hasUsableCostData(masterMatch)
           ? masterMatch
           : snapMatch || masterMatch
-      : masterMatch && masterMatch.ingredients.length > 0
+      : hasUsableCostData(masterMatch)
         ? masterMatch
         : snapMatch || masterMatch;
     if (!base) return undefined;
-    if (masterMatch && masterMatch.productionRuns && masterMatch.productionRuns.length > 0) {
+    if (masterMatch) {
       return {
         ...base,
-        productionRuns: masterMatch.productionRuns,
+        costMode: ev.isLocked ? base.costMode : masterMatch.costMode ?? base.costMode,
+        manualUnitCost: ev.isLocked ? base.manualUnitCost : masterMatch.manualUnitCost ?? base.manualUnitCost,
+        productionRuns:
+          masterMatch.productionRuns && masterMatch.productionRuns.length > 0
+            ? masterMatch.productionRuns
+            : base.productionRuns,
       };
     }
     return base;
+  };
+
+  const resolveFlavorCostMode = (
+    flavorName: string,
+    recipe?: FlavorRecipe
+  ): 'formula' | 'manual' => {
+    const overrides = ev.flavorCostModeOverrides;
+    if (overrides) {
+      if (overrides[flavorName] === 'formula' || overrides[flavorName] === 'manual') {
+        return overrides[flavorName];
+      }
+      const normKey = normalizeFlavorKey(flavorName);
+      for (const [k, v] of Object.entries(overrides)) {
+        if (normalizeFlavorKey(k) === normKey && (v === 'formula' || v === 'manual')) {
+          return v;
+        }
+      }
+    }
+    return recipe?.costMode === 'manual' ? 'manual' : 'formula';
   };
 
   const sales = ev.posSales || [];
@@ -880,8 +908,8 @@ function computeSingleEventFifo(
     for (const [fKey, stat] of flavorStatsMap.entries()) {
       const recipe = findRecipeForEvent(stat.flavorName);
       if (!recipe) continue;
-      // สินค้าที่ระบุต้นทุนต่อชิ้นเอง (manual) ไม่ต้องหักวัตถุดิบจากสูตร BOM
-      if (recipe.costMode === 'manual') continue;
+      // สินค้าที่เลือกคำนวณต้นทุนแบบระบุเอง (manual) ไม่ต้องหักวัตถุดิบจากสูตร BOM
+      if (resolveFlavorCostMode(stat.flavorName, recipe) === 'manual') continue;
 
       const { yieldCups, halfRatio } = resolveRecipeYieldMetrics(recipe);
       const equivalentFullCups =
@@ -1127,9 +1155,11 @@ function computeSingleEventFifo(
     const equivalentFullCups =
       stat.fullScoopCount + stat.affogatoCount + stat.halfScoopCount * halfRatio;
 
+    const costModeUsed = resolveFlavorCostMode(stat.flavorName, recipe);
+    const manualUnitCost = Math.max(0, Number(recipe?.manualUnitCost) || 0);
     let flavorIngCost = 0;
-    if (recipe?.costMode === 'manual') {
-      flavorIngCost = equivalentFullCups * Math.max(0, Number(recipe.manualUnitCost) || 0);
+    if (costModeUsed === 'manual') {
+      flavorIngCost = equivalentFullCups * manualUnitCost;
       manualUnitCostTotal += flavorIngCost;
     } else {
       const perFlavorIngMap = flavorIngredientGramsMap.get(fKey);
@@ -1150,6 +1180,8 @@ function computeSingleEventFifo(
       equivalentFullCups,
       revenueAttributed: stat.revenueAttributed,
       ingredientCost: flavorIngCost,
+      costModeUsed,
+      manualUnitCost,
     });
   }
 

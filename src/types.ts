@@ -213,6 +213,10 @@ export interface BoothEvent {
   expenses: EventExpense[];
   posSales: PosSaleRow[];
   /**
+   * ระบุวิธีคำนวณต้นทุนแยกตามสินค้าในบูธนี้ (key = ชื่อสินค้า, value = 'formula' | 'manual')
+   */
+  flavorCostModeOverrides?: Record<string, 'formula' | 'manual'>;
+  /**
    * ระบุเจาะจงในแต่ละ Event ว่าวัตถุดิบแต่ละตัว (ingredientId) ดึงมาจากการซื้อครั้งไหน (lotId | 'fifo' | 'latest')
    */
   ingredientLotOverrides?: Record<string, string>;
@@ -307,6 +311,8 @@ export interface FlavorEventSummary {
   equivalentFullCups: number;
   revenueAttributed: number;
   ingredientCost: number;
+  costModeUsed?: 'formula' | 'manual';
+  manualUnitCost?: number;
 }
 
 export interface EventPnLResult {
