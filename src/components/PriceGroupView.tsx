@@ -18,6 +18,7 @@ import {
   Check,
   X,
   Layers,
+  AlertTriangle,
 } from 'lucide-react';
 import { SellingOptionsManager } from './SellingOptionsManager';
 
@@ -44,6 +45,20 @@ export const PriceGroupView: React.FC<Props> = ({ state, onUpdateState }) => {
   // ค้นหาและเลือกสินค้าเพื่อดึงเข้ากลุ่ม
   const [assignSearch, setAssignSearch] = useState('');
   const [selectedRecipeIdsToAdd, setSelectedRecipeIdsToAdd] = useState<string[]>([]);
+
+  // Popup ยืนยันเมื่อการเพิ่มสินค้าเข้ากลุ่มราคาจะเปลี่ยนราคาสินค้าเดิม
+  const [pendingPriceChangeConfirm, setPendingPriceChangeConfirm] = useState<{
+    title: string;
+    subtitle: string;
+    changes: {
+      id: string;
+      name: string;
+      oldPrice: number;
+      newPrice: number;
+      sourceLabel: string;
+    }[];
+    onConfirm: () => void;
+  } | null>(null);
 
   const selectedGroup =
     allGroups.find((g) => g.id === selectedGroupId) || allGroups[0];
@@ -92,14 +107,8 @@ export const PriceGroupView: React.FC<Props> = ({ state, onUpdateState }) => {
     );
   };
 
-  const handleAddPriceGroup = (e: React.FormEvent) => {
-    e.preventDefault();
-    const name = newGroupName.trim();
-    const price = Math.max(0, parseFloat(newGroupPrice) || 0);
-    if (!name) return;
-
+  const applyCreatePriceGroup = (name: string, price: number, selectedSet: Set<string>) => {
     const newId = 'pcat-' + Date.now();
-    const selectedSet = new Set(selectedRecipeIdsForNewGroup);
     onUpdateState((prev) => ({
       ...prev,
       settings: {
@@ -124,6 +133,45 @@ export const PriceGroupView: React.FC<Props> = ({ state, onUpdateState }) => {
     setNewGroupRecipeSearch('');
     setSelectedRecipeIdsForNewGroup([]);
     setShowAddGroupForm(false);
+  };
+
+  const handleAddPriceGroup = (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = newGroupName.trim();
+    const price = Math.max(0, parseFloat(newGroupPrice) || 0);
+    if (!name) return;
+
+    const selectedSet = new Set(selectedRecipeIdsForNewGroup);
+    const affectedChanges = state.recipes
+      .filter((r) => selectedSet.has(r.id))
+      .map((r) => {
+        const oldPrice = getRecipeSellingPrice(r);
+        const curGroupId = getRecipeGroupId(r);
+        const curGroup = curGroupId ? allGroups.find((g) => g.id === curGroupId) : null;
+        return {
+          id: r.id,
+          name: r.name,
+          oldPrice,
+          newPrice: price,
+          sourceLabel: curGroup ? `ย้ายจากกลุ่ม "${curGroup.name}"` : 'ไม่อยู่ในกลุ่มราคา',
+        };
+      })
+      .filter((item) => item.oldPrice > 0 && item.oldPrice !== item.newPrice);
+
+    if (affectedChanges.length > 0) {
+      setPendingPriceChangeConfirm({
+        title: 'ยืนยันการเปลี่ยนราคาสินค้า',
+        subtitle: `การสร้างกลุ่ม "${name}" (${formatBaht(price)}) จะเปลี่ยนราคาสินค้า ${affectedChanges.length} รายการที่มีราคาเดิมอยู่แล้ว:`,
+        changes: affectedChanges,
+        onConfirm: () => {
+          applyCreatePriceGroup(name, price, selectedSet);
+          setPendingPriceChangeConfirm(null);
+        },
+      });
+      return;
+    }
+
+    applyCreatePriceGroup(name, price, selectedSet);
   };
 
   const handleDeletePriceGroup = (group: PriceCategoryOption) => {
@@ -158,33 +206,56 @@ export const PriceGroupView: React.FC<Props> = ({ state, onUpdateState }) => {
     );
   };
 
-  const handleConfirmAddSelectedToGroup = () => {
-    if (!selectedGroup || selectedRecipeIdsToAdd.length === 0) return;
-    const selectedSet = new Set(selectedRecipeIdsToAdd);
-    const alreadyGroupedCount = state.recipes.filter(
-      (r) => selectedSet.has(r.id) && getRecipeGroupId(r) !== null
-    ).length;
-
-    const confirmMsg =
-      alreadyGroupedCount > 0
-        ? `ยืนยันเพิ่มสินค้า ${selectedRecipeIdsToAdd.length} รายการเข้ากลุ่ม "${selectedGroup.name}" (${formatBaht(selectedGroup.singlePrice)})?\n(มี ${alreadyGroupedCount} รายการที่จะถูกย้ายมาจากกลุ่มราคาเดิม)`
-        : `ยืนยันเพิ่มสินค้า ${selectedRecipeIdsToAdd.length} รายการเข้ากลุ่ม "${selectedGroup.name}" (${formatBaht(selectedGroup.singlePrice)})?`;
-
-    if (!window.confirm(confirmMsg)) return;
-
+  const applyAddSelectedToGroup = (group: PriceCategoryOption, selectedSet: Set<string>) => {
     onUpdateState((prev) => ({
       ...prev,
       recipes: prev.recipes.map((r) =>
         selectedSet.has(r.id)
           ? {
               ...r,
-              priceCategoryId: selectedGroup.id,
-              sellingPrice: selectedGroup.singlePrice,
+              priceCategoryId: group.id,
+              sellingPrice: group.singlePrice,
             }
           : r
       ),
     }));
     setSelectedRecipeIdsToAdd([]);
+  };
+
+  const handleConfirmAddSelectedToGroup = () => {
+    if (!selectedGroup || selectedRecipeIdsToAdd.length === 0) return;
+    const selectedSet = new Set(selectedRecipeIdsToAdd);
+
+    const affectedChanges = state.recipes
+      .filter((r) => selectedSet.has(r.id))
+      .map((r) => {
+        const oldPrice = getRecipeSellingPrice(r);
+        const curGroupId = getRecipeGroupId(r);
+        const curGroup = curGroupId ? allGroups.find((g) => g.id === curGroupId) : null;
+        return {
+          id: r.id,
+          name: r.name,
+          oldPrice,
+          newPrice: selectedGroup.singlePrice,
+          sourceLabel: curGroup ? `ย้ายจากกลุ่ม "${curGroup.name}"` : 'ไม่อยู่ในกลุ่มราคา',
+        };
+      })
+      .filter((item) => item.oldPrice !== item.newPrice);
+
+    if (affectedChanges.length > 0) {
+      setPendingPriceChangeConfirm({
+        title: 'ยืนยันการเปลี่ยนราคาสินค้า',
+        subtitle: `การเพิ่มสินค้าเข้ากลุ่ม "${selectedGroup.name}" (${formatBaht(selectedGroup.singlePrice)}) จะทำให้ราคาขายของสินค้าต่อไปนี้เปลี่ยนไป:`,
+        changes: affectedChanges,
+        onConfirm: () => {
+          applyAddSelectedToGroup(selectedGroup, selectedSet);
+          setPendingPriceChangeConfirm(null);
+        },
+      });
+      return;
+    }
+
+    applyAddSelectedToGroup(selectedGroup, selectedSet);
   };
 
   const handleRemoveRecipeFromGroup = (recipeId: string) => {
@@ -653,6 +724,70 @@ export const PriceGroupView: React.FC<Props> = ({ state, onUpdateState }) => {
         )}
       </div>
       </>
+      )}
+
+      {/* Popup ยืนยันการเปลี่ยนราคาสินค้าเมื่อเพิ่มเข้า Price Group */}
+      {pendingPriceChangeConfirm && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0d3a57]/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setPendingPriceChangeConfirm(null)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-[#eae3cf] space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="space-y-1 min-w-0">
+                <h3 className="text-base font-black text-[#0d3a57]">
+                  {pendingPriceChangeConfirm.title}
+                </h3>
+                <p className="text-xs text-[#6b8799] leading-relaxed">
+                  {pendingPriceChangeConfirm.subtitle}
+                </p>
+              </div>
+            </div>
+
+            <div className="max-h-56 overflow-y-auto space-y-2 pr-1">
+              {pendingPriceChangeConfirm.changes.map((ch) => (
+                <div
+                  key={ch.id}
+                  className="p-3 rounded-xl bg-[#fef9ec] border border-[#eae3cf] flex items-center justify-between gap-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="font-extrabold text-[#0d3a57] truncate">{ch.name}</div>
+                    <div className="text-[11px] text-[#6b8799]">{ch.sourceLabel}</div>
+                  </div>
+                  <div className="shrink-0 font-black whitespace-nowrap">
+                    <span className="text-[#6b8799] line-through mr-1.5">
+                      {formatBaht(ch.oldPrice)}
+                    </span>
+                    <span className="text-[#118cd1]">→ {formatBaht(ch.newPrice)}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setPendingPriceChangeConfirm(null)}
+                className="px-4 py-2 rounded-xl bg-white hover:bg-[#fef9ec] border border-[#eae3cf] text-xs font-bold text-[#6b8799] cursor-pointer"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="button"
+                onClick={pendingPriceChangeConfirm.onConfirm}
+                className="px-4 py-2 rounded-xl bg-[#118cd1] hover:bg-[#0e76b2] text-white text-xs font-extrabold shadow-sm cursor-pointer"
+              >
+                ยืนยันเปลี่ยนราคา
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AppDatabaseState,
   FlavorCategory,
@@ -35,6 +35,7 @@ import {
   Upload,
   X,
   Eye,
+  AlertTriangle,
 } from 'lucide-react';
 
 interface Props {
@@ -158,6 +159,73 @@ export const RecipeCostView: React.FC<Props> = ({
 
   const selectedRecipe: FlavorRecipe | undefined =
     state.recipes.find((r) => r.id === selectedRecipeId) || state.recipes[0];
+
+  // Draft ราคาขายสำหรับให้พิมพ์จนเสร็จ (blur / Enter) แล้วค่อยเด้งแจ้งเตือนยืนยันการเปลี่ยนราคา
+  const currentSavedSellingPrice = getRecipeSellingPrice(selectedRecipe);
+  const [draftSellingPrice, setDraftSellingPrice] = useState<string>(
+    String(currentSavedSellingPrice)
+  );
+  const [pendingPriceConfirm, setPendingPriceConfirm] = useState<{
+    recipeId: string;
+    recipeName: string;
+    oldPrice: number;
+    newPrice: number;
+    groupName: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    setDraftSellingPrice(String(currentSavedSellingPrice));
+  }, [selectedRecipe?.id, currentSavedSellingPrice]);
+
+  const requestSellingPriceChange = (rawValue: string) => {
+    if (!selectedRecipe) return;
+    const parsed = parseFloat(rawValue);
+    const nextPrice = Number.isNaN(parsed) ? 0 : Math.max(0, parsed);
+    const oldPrice = getRecipeSellingPrice(selectedRecipe);
+    if (nextPrice === oldPrice) {
+      setDraftSellingPrice(String(oldPrice));
+      return;
+    }
+
+    const effectiveGroups = getEffectivePriceCategories(state.settings.priceCategories);
+    let matchedGroup =
+      selectedRecipe.priceCategoryId && selectedRecipe.priceCategoryId !== 'custom'
+        ? effectiveGroups.find((g) => g.id === selectedRecipe.priceCategoryId) || null
+        : null;
+    if (!matchedGroup && selectedRecipe.priceCategoryId !== 'custom') {
+      matchedGroup = effectiveGroups.find((g) => g.singlePrice === oldPrice) || null;
+    }
+
+    setPendingPriceConfirm({
+      recipeId: selectedRecipe.id,
+      recipeName: selectedRecipe.name,
+      oldPrice,
+      newPrice: nextPrice,
+      groupName: matchedGroup ? matchedGroup.name : null,
+    });
+  };
+
+  const handleConfirmPendingPriceChange = () => {
+    if (!pendingPriceConfirm) return;
+    const { recipeId, newPrice } = pendingPriceConfirm;
+    onUpdateState((prev) => ({
+      ...prev,
+      recipes: prev.recipes.map((r) =>
+        r.id === recipeId
+          ? { ...r, sellingPrice: newPrice, priceCategoryId: 'custom' }
+          : r
+      ),
+    }));
+    setDraftSellingPrice(String(newPrice));
+    setPendingPriceConfirm(null);
+  };
+
+  const handleCancelPendingPriceChange = () => {
+    if (pendingPriceConfirm) {
+      setDraftSellingPrice(String(pendingPriceConfirm.oldPrice));
+    }
+    setPendingPriceConfirm(null);
+  };
 
   const handleSyncFlavorsFromPos = async () => {
     setSyncingFlavors(true);
@@ -1339,11 +1407,14 @@ export const RecipeCostView: React.FC<Props> = ({
                             type="number"
                             min={0}
                             step="any"
-                            value={selectedCost.sellingPriceSingle}
-                            onChange={(e) => {
-                              const p = Math.max(0, parseFloat(e.target.value) || 0);
-                              handleUpdateRecipeField('sellingPrice', p);
-                              handleUpdateRecipeField('priceCategoryId', 'custom');
+                            value={draftSellingPrice}
+                            onChange={(e) => setDraftSellingPrice(e.target.value)}
+                            onBlur={() => requestSellingPriceChange(draftSellingPrice)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                (e.currentTarget as HTMLInputElement).blur();
+                              }
                             }}
                             className="w-20 bg-white border border-[#eae3cf] focus:border-[#118cd1] focus:outline-none rounded px-1.5 py-0.5 text-right font-black text-[#118cd1]"
                           />
@@ -1373,11 +1444,14 @@ export const RecipeCostView: React.FC<Props> = ({
                           type="number"
                           min={0}
                           step="any"
-                          value={selectedCost.sellingPriceSingle}
-                          onChange={(e) => {
-                            const val = Math.max(0, parseFloat(e.target.value) || 0);
-                            handleUpdateRecipeField('sellingPrice', val);
-                            handleUpdateRecipeField('priceCategoryId', 'custom');
+                          value={draftSellingPrice}
+                          onChange={(e) => setDraftSellingPrice(e.target.value)}
+                          onBlur={() => requestSellingPriceChange(draftSellingPrice)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              (e.currentTarget as HTMLInputElement).blur();
+                            }
                           }}
                           placeholder="0"
                           className="w-full bg-white border-2 border-[#eae3cf] focus:border-[#118cd1] focus:outline-none rounded-xl px-3.5 py-2.5 pr-9 text-lg font-black text-[#118cd1]"
@@ -2119,6 +2193,75 @@ export const RecipeCostView: React.FC<Props> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Popup ยืนยันการเปลี่ยนราคาสินค้า */}
+      {pendingPriceConfirm && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0d3a57]/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={handleCancelPendingPriceChange}
+        >
+          <div
+            className="bg-white rounded-2xl p-6 max-w-md w-full shadow-2xl border border-[#eae3cf] space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="space-y-1 min-w-0">
+                <h3 className="text-base font-black text-[#0d3a57]">
+                  ยืนยันการเปลี่ยนราคาสินค้า
+                </h3>
+                <p className="text-xs text-[#4a6678] leading-relaxed">
+                  {pendingPriceConfirm.groupName ? (
+                    <>
+                      สินค้า <b>&ldquo;{pendingPriceConfirm.recipeName}&rdquo;</b> ปัจจุบันอยู่ในกลุ่มราคา{' '}
+                      <b className="text-[#118cd1]">&ldquo;{pendingPriceConfirm.groupName}&rdquo;</b> (
+                      {formatBaht(pendingPriceConfirm.oldPrice)}) การเปลี่ยนราคาในหน้านี้จะทำให้สินค้า{' '}
+                      <b className="text-rose-600">หลุดออกจากกลุ่มราคาเดิม</b> และใช้ราคากำหนดเองแทน
+                    </>
+                  ) : (
+                    <>
+                      คุณต้องการเปลี่ยนราคาขายของสินค้า{' '}
+                      <b>&ldquo;{pendingPriceConfirm.recipeName}&rdquo;</b> (ไม่ได้อยู่ในกลุ่มราคา)
+                      ใช่หรือไม่?
+                    </>
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-[#fef9ec] border border-[#eae3cf] flex items-center justify-between text-xs">
+              <span className="font-bold text-[#6b8799]">การเปลี่ยนแปลงราคาขาย</span>
+              <div className="font-black text-sm">
+                <span className="text-[#6b8799] line-through mr-2">
+                  {formatBaht(pendingPriceConfirm.oldPrice)}
+                </span>
+                <span className="text-[#118cd1]">
+                  → {formatBaht(pendingPriceConfirm.newPrice)}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={handleCancelPendingPriceChange}
+                className="px-4 py-2 rounded-xl bg-white hover:bg-[#fef9ec] border border-[#eae3cf] text-xs font-bold text-[#6b8799] cursor-pointer"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmPendingPriceChange}
+                className="px-4 py-2 rounded-xl bg-[#118cd1] hover:bg-[#0e76b2] text-white text-xs font-extrabold shadow-sm cursor-pointer"
+              >
+                ยืนยันเปลี่ยนราคา
+              </button>
+            </div>
           </div>
         </div>
       )}
