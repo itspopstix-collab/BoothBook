@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { AppTabKey, ManagedAppUser, UserProfile } from '../types';
 import { loadAppState, saveAppState } from '../services/storage';
+import { hashPassword, isHashedPassword, verifyPassword } from '../services/passwordHash';
 import { Lock, LogIn, ShieldCheck, User, UserPlus } from 'lucide-react';
 
 const ACTIVE_USER_STORAGE_KEY = 'boothbook_active_user_v1';
@@ -68,7 +69,7 @@ export const LocalAuthGate: React.FC<{
     setErrorMsg(null);
   };
 
-  const handleFirstTimeAdminSetup = (e: React.FormEvent) => {
+  const handleFirstTimeAdminSetup = async (e: React.FormEvent) => {
     e.preventDefault();
     const name = setupName.trim();
     const email = setupEmail.trim();
@@ -85,11 +86,12 @@ export const LocalAuthGate: React.FC<{
       return;
     }
 
+    const hashedPassword = await hashPassword(setupPassword);
     const adminUser: ManagedAppUser = {
       id: 'usr-admin-' + Date.now(),
       name,
       email,
-      password: setupPassword,
+      password: hashedPassword,
       role: 'Owner',
       isAdmin: true,
       allowedTabs: ALL_APP_TABS,
@@ -113,7 +115,7 @@ export const LocalAuthGate: React.FC<{
     });
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const input = identifier.trim().toLowerCase();
     if (!input) {
@@ -121,7 +123,8 @@ export const LocalAuthGate: React.FC<{
       return;
     }
 
-    const latestUsers = loadAppState().settings.users || [];
+    const latestState = loadAppState();
+    const latestUsers = latestState.settings.users || [];
     const matched = latestUsers.find(
       (u) =>
         u.email.trim().toLowerCase() === input ||
@@ -133,9 +136,24 @@ export const LocalAuthGate: React.FC<{
       return;
     }
 
-    if ((matched.password || '') !== password) {
+    const valid = await verifyPassword(password, matched.password);
+    if (!valid) {
       setErrorMsg('รหัสผ่านไม่ถูกต้อง');
       return;
+    }
+
+    // Auto-upgrade legacy plaintext password to salted PBKDF2-SHA256 hash on login
+    if (matched.password && !isHashedPassword(matched.password)) {
+      const upgradedHash = await hashPassword(password);
+      saveAppState({
+        ...latestState,
+        settings: {
+          ...latestState.settings,
+          users: latestUsers.map((u) =>
+            u.id === matched.id ? { ...u, password: upgradedHash } : u
+          ),
+        },
+      });
     }
 
     persistLogin({

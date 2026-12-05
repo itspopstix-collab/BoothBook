@@ -17,6 +17,7 @@ import {
   encryptPaymentSecretViaWorker,
   getConfiguredGateways,
 } from '../services/paymentVault';
+import { hashPassword } from '../services/passwordHash';
 import {
   clearAllLocalAppData,
   getStorageEngineLabel,
@@ -574,14 +575,16 @@ export const SettingsView: React.FC<Props> = ({
     );
   };
 
-  const handleAddManagedUser = (e: React.FormEvent) => {
+  const handleAddManagedUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newUserName.trim() || !newUserEmail.trim()) return;
+    const rawPw = newUserPassword.trim();
+    const hashedPw = rawPw ? await hashPassword(rawPw) : undefined;
     const newUser: ManagedAppUser = {
       id: 'usr-' + Date.now(),
       name: newUserName.trim(),
       email: newUserEmail.trim(),
-      password: newUserPassword.trim() || undefined,
+      password: hashedPw,
       role: newUserRole,
       allowedTabs: newUserTabs,
       createdAt: new Date().toISOString().slice(0, 10),
@@ -672,11 +675,17 @@ export const SettingsView: React.FC<Props> = ({
   } | null>(null);
 
   const handleExportFullBackup = () => {
+    // ไม่ส่งออกข้อมูลผู้ใช้งาน (users / passwords) ติดไปในไฟล์ Backup เพื่อความปลอดภัย
+    const { users: _omittedUsers, ...safeSettings } = state.settings;
+    const safeState: AppDatabaseState = {
+      ...state,
+      settings: safeSettings,
+    };
     const payload = {
       type: 'boothbook-full-backup',
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
-      data: state,
+      data: safeState,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: 'application/json;charset=utf-8',
@@ -693,7 +702,7 @@ export const SettingsView: React.FC<Props> = ({
     const totalBills = (state.events || []).reduce((s, ev) => s + (ev.posSales?.length || 0), 0);
     setMasterTransferNotice({
       type: 'ok',
-      msg: `สำรองข้อมูลทั้งหมดเรียบร้อย (${state.recipes.length} เมนู, ${state.events.length} บูธ, ${totalBills} บิลขาย POS)`,
+      msg: `สำรองข้อมูลทั้งหมดเรียบร้อย (${state.recipes.length} เมนู, ${state.events.length} บูธ, ${totalBills} บิลขาย POS · ไม่รวมบัญชีผู้ใช้งาน/รหัสผ่าน)`,
     });
   };
 
@@ -717,11 +726,18 @@ export const SettingsView: React.FC<Props> = ({
         `ต้องการกู้คืนข้อมูลทั้งหมด (Master Data + Transactions) จากไฟล์นี้ใช่หรือไม่?\n` +
           `• เมนู/สูตร: ${recipesCount} รายการ\n` +
           `• งานออกบูธ: ${eventsCount} บูธ (${billsCount} บิลขาย POS)\n` +
-          `(ข้อมูลทั้งหมดในเครื่องนี้จะถูกแทนที่ด้วยข้อมูลจากไฟล์)`
+          `(ข้อมูลในเครื่องจะถูกแทนที่ ยกเว้นบัญชีผู้ใช้งานของเครื่องนี้ที่จะคงไว้เหมือนเดิม)`
       );
       if (!confirmed) return;
 
-      onUpdateState(() => data as AppDatabaseState);
+      // คงบัญชีผู้ใช้งาน (users) ของเครื่องปัจจุบันไว้เสมอ ไม่นำเข้า/ทับบัญชีผู้ใช้จากไฟล์ Backup
+      onUpdateState((prev) => ({
+        ...(data as AppDatabaseState),
+        settings: {
+          ...((data as AppDatabaseState).settings || prev.settings),
+          users: prev.settings.users,
+        },
+      }));
       if (data.settings?.shopName) setShopName(data.settings.shopName);
       if (data.settings?.branchName) setBranchName(data.settings.branchName);
       if (typeof data.settings?.promptPayNumber === 'string') {
@@ -769,7 +785,6 @@ export const SettingsView: React.FC<Props> = ({
         priceCategories: state.settings.priceCategories,
         categories: state.categories || [],
         sellingOptions: state.sellingOptions || [],
-        users: state.settings.users || [],
         customRoles: state.settings.customRoles || [],
         ingredients: state.ingredients || [],
         ingredientLots: state.ingredientLots || [],
@@ -819,15 +834,13 @@ export const SettingsView: React.FC<Props> = ({
       const recipesCount = md.recipes.length;
       const ingCount = md.ingredients.length;
       const pkgCount = Array.isArray(md.packagingItems) ? md.packagingItems.length : 0;
-      const usersCount = Array.isArray(md.users) ? md.users.length : 0;
 
       const confirmed = window.confirm(
         `ต้องการนำเข้า Master Data จากไฟล์นี้ใช่หรือไม่?\n` +
           `- เมนู & สูตร: ${recipesCount} รายการ\n` +
           `- วัตถุดิบ: ${ingCount} รายการ\n` +
-          `- สินค้า Consumables: ${pkgCount} รายการ\n` +
-          `- ผู้ใช้งาน (Users): ${usersCount} รายการ\n\n` +
-          `(ข้อมูล Master Data เดิมในเครื่องนี้จะถูกแทนที่ด้วยข้อมูลจากไฟล์)`
+          `- สินค้า Consumables: ${pkgCount} รายการ\n\n` +
+          `(ข้อมูล Master Data เดิมในเครื่องนี้จะถูกแทนที่ ยกเว้นบัญชีผู้ใช้งานที่จะคงไว้เหมือนเดิม)`
       );
       if (!confirmed) return;
 
@@ -845,7 +858,7 @@ export const SettingsView: React.FC<Props> = ({
           priceCategories: Array.isArray(md.priceCategories)
             ? md.priceCategories
             : prev.settings.priceCategories,
-          users: Array.isArray(md.users) ? md.users : prev.settings.users,
+          users: prev.settings.users,
           customRoles: Array.isArray(md.customRoles) ? md.customRoles : prev.settings.customRoles,
         },
         ingredients: md.ingredients,
