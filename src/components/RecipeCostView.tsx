@@ -1173,7 +1173,7 @@ export const RecipeCostView: React.FC<Props> = ({
         <div className="space-y-6">
           <div className="bg-white rounded-2xl p-5 shadow-sm border border-[#eae3cf] space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#eae3cf]">
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 w-full">
                 <input
                   ref={menuImageInputRef}
                   type="file"
@@ -1228,11 +1228,41 @@ export const RecipeCostView: React.FC<Props> = ({
                     <span className="text-[9px] font-black leading-none">อัปโหลด</span>
                   </button>
                 )}
-                <div>
-                  <h3 className="text-lg font-extrabold text-[#0d3a57]">
-                    สูตรการผลิต: {selectedRecipe.name}
-                  </h3>
-                  {(() => {
+                <div className="flex-1 min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-lg font-extrabold text-[#0d3a57]">
+                      {selectedRecipe.costMode === 'manual' ? 'สินค้า:' : 'สูตรการผลิต:'}{' '}
+                      {selectedRecipe.name}
+                    </h3>
+
+                    {/* ตัวเลือกโหมดคำนวณต้นทุน/ราคา: คำนวณตามสูตร vs กรอกราคา & ต้นทุนเอง */}
+                    <div className="inline-flex items-center rounded-xl bg-[#fef9ec] p-1 border border-[#eae3cf]">
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateRecipeField('costMode', 'formula')}
+                        className={`px-3 py-1 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                          selectedRecipe.costMode !== 'manual'
+                            ? 'bg-[#118cd1] text-white shadow-2xs'
+                            : 'text-[#6b8799] hover:text-[#0d3a57]'
+                        }`}
+                      >
+                        คำนวณตามสูตร
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateRecipeField('costMode', 'manual')}
+                        className={`px-3 py-1 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                          selectedRecipe.costMode === 'manual'
+                            ? 'bg-[#118cd1] text-white shadow-2xs'
+                            : 'text-[#6b8799] hover:text-[#0d3a57]'
+                        }`}
+                      >
+                        กรอกราคา &amp; ต้นทุนเอง
+                      </button>
+                    </div>
+                  </div>
+
+                  {selectedRecipe.costMode !== 'manual' && (() => {
                     const batchUnit: 'กรัม' | 'ถ้วย' | 'ชิ้น' =
                       selectedRecipe.batchYieldUnit || 'กรัม';
                     const isGram = batchUnit === 'กรัม';
@@ -1302,6 +1332,23 @@ export const RecipeCostView: React.FC<Props> = ({
                             <span className="text-[#0d3a57] font-bold">กรัม</span>
                           </label>
                         )}
+
+                        <label className="flex items-center gap-1.5 bg-[#fef9ec] px-2.5 py-1 rounded-lg border border-[#eae3cf]">
+                          <span className="text-[#6b8799] font-bold">ราคาขาย:</span>
+                          <input
+                            type="number"
+                            min={0}
+                            step="any"
+                            value={selectedCost.sellingPriceSingle}
+                            onChange={(e) => {
+                              const p = Math.max(0, parseFloat(e.target.value) || 0);
+                              handleUpdateRecipeField('sellingPrice', p);
+                              handleUpdateRecipeField('priceCategoryId', 'custom');
+                            }}
+                            className="w-20 bg-white border border-[#eae3cf] focus:border-[#118cd1] focus:outline-none rounded px-1.5 py-0.5 text-right font-black text-[#118cd1]"
+                          />
+                          <span className="text-[#0d3a57] font-bold">฿</span>
+                        </label>
                       </div>
                     );
                   })()}
@@ -1309,6 +1356,87 @@ export const RecipeCostView: React.FC<Props> = ({
               </div>
             </div>
 
+            {selectedRecipe.costMode === 'manual' ? (
+              (() => {
+                const sellPrice = Math.max(0, Number(selectedCost.sellingPriceSingle) || 0);
+                const manualCost = Math.max(0, Number(selectedRecipe.manualUnitCost) || 0);
+                const unitProfit = sellPrice - manualCost;
+                const marginPct = sellPrice > 0 ? (unitProfit / sellPrice) * 100 : 0;
+                return (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="bg-[#fef9ec] p-4 rounded-xl border border-[#eae3cf] space-y-1.5">
+                      <label className="block text-xs font-extrabold text-[#6b8799]">
+                        ราคาขายต่อชิ้น (บาท) *
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="number"
+                          min={0}
+                          step="any"
+                          value={selectedCost.sellingPriceSingle}
+                          onChange={(e) => {
+                            const val = Math.max(0, parseFloat(e.target.value) || 0);
+                            handleUpdateRecipeField('sellingPrice', val);
+                            handleUpdateRecipeField('priceCategoryId', 'custom');
+                          }}
+                          placeholder="0"
+                          className="w-full bg-white border-2 border-[#eae3cf] focus:border-[#118cd1] focus:outline-none rounded-xl px-3.5 py-2.5 pr-9 text-lg font-black text-[#118cd1]"
+                        />
+                        <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-sm font-black text-[#6b8799]">
+                          ฿
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#6b8799]">
+                        ใช้เป็นราคาขายจริงในหน้า POS ทันที
+                      </p>
+                    </div>
+
+                    <div className="bg-[#fef9ec] p-4 rounded-xl border border-[#eae3cf] space-y-1.5">
+                      <label className="block text-xs font-extrabold text-[#6b8799]">
+                        ราคาต้นทุนต่อชิ้น (บาท) *
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="number"
+                          min={0}
+                          step="any"
+                          value={selectedRecipe.manualUnitCost ?? 0}
+                          onChange={(e) => {
+                            const val = Math.max(0, parseFloat(e.target.value) || 0);
+                            handleUpdateRecipeField('manualUnitCost', val);
+                          }}
+                          placeholder="0"
+                          className="w-full bg-white border-2 border-[#eae3cf] focus:border-[#118cd1] focus:outline-none rounded-xl px-3.5 py-2.5 pr-9 text-lg font-black text-[#0d3a57]"
+                        />
+                        <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-sm font-black text-[#6b8799]">
+                          ฿
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#6b8799]">
+                        ใช้คำนวณต้นทุนและกำไรในหน้า ออกบูธ &amp; P&amp;L
+                      </p>
+                    </div>
+
+                    <div className="bg-[#e8f5fd]/60 p-4 rounded-xl border border-[#90d4ec] flex flex-col justify-between space-y-1">
+                      <span className="text-xs font-extrabold text-[#6b8799]">
+                        กำไรเบื้องต้นต่อชิ้น
+                      </span>
+                      <div
+                        className={`text-2xl font-black ${
+                          unitProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'
+                        }`}
+                      >
+                        {formatBaht(unitProfit)}
+                      </div>
+                      <div className="text-xs font-bold text-[#0d3a57]">
+                        Margin: {marginPct.toFixed(1)}%
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()
+            ) : (
+            <>
             {/* แถบเลือกสูตรการผลิตของสินค้านี้ (เพิ่มได้หลายสูตร) */}
             <div className="bg-[#fef9ec] p-3.5 rounded-xl border border-[#eae3cf] space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1545,6 +1673,8 @@ export const RecipeCostView: React.FC<Props> = ({
                 </tfoot>
               </table>
             </div>
+            </>
+            )}
           </div>
         </div>
       )}

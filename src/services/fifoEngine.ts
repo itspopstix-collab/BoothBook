@@ -285,9 +285,14 @@ export function calculateRecipeUnitCost(
     };
   });
 
+  const isManualCostMode = recipe.costMode === 'manual';
   const costPerGramOfFinishedIceCream =
-    effectiveBatchGrams > 0 ? totalBatchCost / effectiveBatchGrams : 0;
-  const ingredientCostPerFullCup = yieldCups > 0 ? totalBatchCost / yieldCups : totalBatchCost;
+    !isManualCostMode && effectiveBatchGrams > 0 ? totalBatchCost / effectiveBatchGrams : 0;
+  const ingredientCostPerFullCup = isManualCostMode
+    ? Math.max(0, Number(recipe.manualUnitCost) || 0)
+    : yieldCups > 0
+      ? totalBatchCost / yieldCups
+      : totalBatchCost;
   const gramsPerFullCup = servingGramsPerCup;
   const ingredientCostPerHalfCup = ingredientCostPerFullCup * halfRatio;
 
@@ -853,6 +858,8 @@ function computeSingleEventFifo(
     for (const [fKey, stat] of flavorStatsMap.entries()) {
       const recipe = findRecipeForEvent(stat.flavorName);
       if (!recipe) continue;
+      // สินค้าที่ระบุต้นทุนต่อชิ้นเอง (manual) ไม่ต้องหักวัตถุดิบจากสูตร BOM
+      if (recipe.costMode === 'manual') continue;
 
       const { yieldCups, halfRatio } = resolveRecipeYieldMetrics(recipe);
       const equivalentFullCups =
@@ -1087,22 +1094,28 @@ function computeSingleEventFifo(
     });
   }
 
-  const totalIngredientCost = ingredientUsages.reduce((s, u) => s + u.totalCost, 0);
+  const fifoIngredientCostTotal = ingredientUsages.reduce((s, u) => s + u.totalCost, 0);
 
   // 4. สรุปต้นทุนแยกตามรสชาติที่ขายใน Event นี้
   const flavorSummaries: FlavorEventSummary[] = [];
+  let manualUnitCostTotal = 0;
   for (const [fKey, stat] of flavorStatsMap.entries()) {
     const recipe = findRecipeForEvent(stat.flavorName);
     const halfRatio = recipe ? resolveRecipeYieldMetrics(recipe).halfRatio : 0.5;
     const equivalentFullCups =
       stat.fullScoopCount + stat.affogatoCount + stat.halfScoopCount * halfRatio;
 
-    const perFlavorIngMap = flavorIngredientGramsMap.get(fKey);
     let flavorIngCost = 0;
-    if (perFlavorIngMap) {
-      for (const [ingId, grams] of perFlavorIngMap.entries()) {
-        const rate = effectiveIngredientCostPerGramInEvent.get(ingId) || 0;
-        flavorIngCost += grams * rate;
+    if (recipe?.costMode === 'manual') {
+      flavorIngCost = equivalentFullCups * Math.max(0, Number(recipe.manualUnitCost) || 0);
+      manualUnitCostTotal += flavorIngCost;
+    } else {
+      const perFlavorIngMap = flavorIngredientGramsMap.get(fKey);
+      if (perFlavorIngMap) {
+        for (const [ingId, grams] of perFlavorIngMap.entries()) {
+          const rate = effectiveIngredientCostPerGramInEvent.get(ingId) || 0;
+          flavorIngCost += grams * rate;
+        }
       }
     }
 
@@ -1117,6 +1130,8 @@ function computeSingleEventFifo(
       ingredientCost: flavorIngCost,
     });
   }
+
+  const totalIngredientCost = fifoIngredientCostTotal + manualUnitCostTotal;
 
   flavorSummaries.sort((a, b) => b.revenueAttributed - a.revenueAttributed);
 

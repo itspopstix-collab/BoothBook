@@ -99,6 +99,8 @@ export interface FlavorRecipe {
   categoryId?: string | null; // FK -> ProductCategory.id (1 สินค้าผูกได้แค่ 1 หมวดหมู่)
   category: FlavorCategory; // ชื่อหมวดหมู่ที่ sync จากตาราง categories (สำหรับแสดงผล/รองรับข้อมูลเดิม)
   sellingPrice?: number; // ราคาขายต่อหน่วย (บาท)
+  costMode?: 'formula' | 'manual'; // 'formula' = คำนวณต้นทุนตามสูตรวัตถุดิบ, 'manual' = ระบุราคาขายและต้นทุนต่อชิ้นเอง (ซ่อนสูตร)
+  manualUnitCost?: number; // ราคาต้นทุนต่อหน่วยแบบระบุเอง (บาท) เมื่อ costMode === 'manual'
   priceCategoryId?: string; // หมวดราคาที่เลือก ('Original', 'Premium', 'Signature', custom id, หรือ 'custom')
   unitLabel?: string; // หน่วยขาย เช่น "ชิ้น", "แก้ว", "กล่อง", "ชุด"
   image?: string;
