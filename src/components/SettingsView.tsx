@@ -246,23 +246,33 @@ export const SettingsView: React.FC<Props> = ({
       return;
     }
 
-    const canReuseExistingSecret = Boolean(
-      editingGatewayAccount?.encryptedCredentials && editingGatewayAccount.brand === gatewayBrand
+    const boundFieldsUnchanged = Boolean(
+      editingGatewayAccount &&
+        editingGatewayAccount.encryptedCredentials?.startsWith('v2.') &&
+        editingGatewayAccount.brand === gatewayBrand &&
+        editingGatewayAccount.environment === paymentEnv &&
+        (editingGatewayAccount.merchantId || '') ===
+          (gatewayBrand === 'beam' || gatewayBrand === '2c2p' ? gatewayMerchantId.trim() : '') &&
+        (editingGatewayAccount.terminalId || '') ===
+          (gatewayBrand === 'beam' && beamMode === 'bolt_terminal' ? gatewayTerminalId.trim() : '') &&
+        (gatewayBrand !== 'beam' || (editingGatewayAccount.beamMode || 'bolt_terminal') === beamMode)
     );
     const trimmedSecret = secretKeyInput.trim();
-    if (!trimmedSecret && !canReuseExistingSecret) {
+    if (!trimmedSecret && !boundFieldsUnchanged) {
       setPaymentNotice({
         type: 'err',
-        msg: 'กรุณากรอก API Key / Secret Key ก่อนบันทึก',
+        msg: editingGatewayAccount?.encryptedCredentials
+          ? 'มีการเปลี่ยนโหมด (Sandbox/Production) หรือรหัสร้านค้า/เครื่อง กรุณากรอก API Key / Secret Key ใหม่อีกครั้งเพื่อเข้ารหัสใหม่'
+          : 'กรุณากรอก API Key / Secret Key ก่อนบันทึก',
       });
       return;
     }
 
-    let nextEncryptedCredentials = canReuseExistingSecret
+    let nextEncryptedCredentials = boundFieldsUnchanged
       ? editingGatewayAccount?.encryptedCredentials
       : undefined;
-    let nextKeyHint = canReuseExistingSecret ? editingGatewayAccount?.keyHint : undefined;
-    let nextEncryptedAt = canReuseExistingSecret ? editingGatewayAccount?.encryptedAt : undefined;
+    let nextKeyHint = boundFieldsUnchanged ? editingGatewayAccount?.keyHint : undefined;
+    let nextEncryptedAt = boundFieldsUnchanged ? editingGatewayAccount?.encryptedAt : undefined;
 
     if (trimmedSecret) {
       setEncryptingPaymentKey(true);
@@ -271,6 +281,15 @@ export const SettingsView: React.FC<Props> = ({
           gatewayBrand,
           environment: paymentEnv,
           secretKey: trimmedSecret,
+          merchantId:
+            gatewayBrand === 'beam' || gatewayBrand === '2c2p'
+              ? gatewayMerchantId.trim()
+              : undefined,
+          terminalId:
+            gatewayBrand === 'beam' && beamMode === 'bolt_terminal'
+              ? gatewayTerminalId.trim()
+              : undefined,
+          beamMode: gatewayBrand === 'beam' ? beamMode : undefined,
         });
         nextEncryptedCredentials = encrypted.encryptedCredentials;
         nextKeyHint = encrypted.keyHint;
@@ -280,7 +299,7 @@ export const SettingsView: React.FC<Props> = ({
       } catch (err: any) {
         setPaymentNotice({
           type: 'err',
-          msg: err?.message || 'ไม่สามารถเข้ารหัสคีย์ผ่าน Cloudflare Worker ได้',
+          msg: err?.message || 'ไม่สามารถเข้ารหัสคีย์ได้ กรุณาลองใหม่อีกครั้ง',
         });
         return;
       } finally {

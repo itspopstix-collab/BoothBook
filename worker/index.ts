@@ -1,16 +1,15 @@
 /**
- * BoothBook Cloudflare Worker — Payment Vault & Gateway Proxy (Stateless AES-256-GCM)
+ * BoothBook Cloudflare Worker — Hardened Payment Vault & Gateway Proxy (Stateless AES-256-GCM)
  *
  * Security model:
- * - The master encryption key `PAYMENT_ENC_KEY` lives ONLY in Cloudflare Worker Secrets.
- * - Frontend sends plaintext API/Secret Key once to `POST /api/payment/encrypt` over HTTPS.
- * - Worker encrypts it with AES-256-GCM (random 12-byte IV) and returns an opaque token
- *   `v1.<iv>.<ciphertext>` + `keyHint` (e.g. `••••8f2a`).
- * - Frontend stores ONLY the opaque encrypted token in localStorage / Google Sheets.
- *   No plaintext secret key ever touches browser storage, DevTools, Sheets, or Backup JSON.
- * - When creating/polling a charge (`POST /api/payment/create`, `POST /api/payment/status`),
- *   Worker decrypts the token strictly in memory and calls Beam / Opn (Omise) / Stripe / 2C2P
- *   server-to-server (zero CORS issues, zero secrets in browser Network tab).
+ * - Master key `PAYMENT_ENC_KEY` lives ONLY in Cloudflare Worker Secrets.
+ * - Strict Origin check: allows same-origin web app + Capacitor iOS/Android origins
+ *   (`capacitor://localhost`, `https://localhost`, `http://localhost`) for App Store / Play Store.
+ * - Per-IP rate limiting on `/api/payment/*` endpoints + strict amount bounds (1 - 500,000 THB).
+ * - All gateway parameters (`brand`, `environment`, `secretKey`, `merchantId`, `terminalId`, `beamMode`)
+ *   are bound inside the AES-256-GCM ciphertext (`v2.<iv>.<ciphertext>`) so they cannot be tampered with.
+ * - Opn QR `download_uri` enforces HTTPS + `omise.co`/`opn.ooo` host allowlist + `redirect: 'manual'`.
+ * - 2C2P JWT responses are cryptographically verified with HS256 before trusting payload.
  */
 
 interface AssetsBinding {
@@ -30,6 +29,9 @@ interface EncryptedSecretPayload {
   brand: PaymentGatewayBrand;
   environment: PaymentEnvironment;
   secretKey: string;
+  merchantId?: string;
+  terminalId?: string;
+  beamMode?: BeamPaymentMode;
   encryptedAt: string;
 }
 
@@ -42,16 +44,73 @@ interface CreateChargeResult {
   message?: string;
 }
 
-const TOKEN_PREFIX = 'v1';
+const TOKEN_PREFIX_V2 = 'v2';
+const TOKEN_PREFIX_V1 = 'v1';
+const MIN_AMOUNT_BAHT = 1;
+const MAX_AMOUNT_BAHT = 500_000;
 
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
-    },
-  });
+// In-memory per-isolate rate limit buckets (resets every 60s window)
+const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function checkRateLimit(key: string, maxPerMinute: number): boolean {
+  const now = Date.now();
+  const bucket = rateBuckets.get(key);
+  if (!bucket || now >= bucket.resetAt) {
+    rateBuckets.set(key, { count: 1, resetAt: now + 60_000 });
+    if (rateBuckets.size > 2000) {
+      for (const [k, v] of rateBuckets.entries()) {
+        if (now >= v.resetAt) rateBuckets.delete(k);
+      }
+    }
+    return true;
+  }
+  if (bucket.count >= maxPerMinute) return false;
+  bucket.count += 1;
+  return true;
+}
+
+function getAllowedCorsOrigin(request: Request, url: URL): string | null {
+  const origin = request.headers.get('Origin');
+  if (!origin) {
+    // Allow direct same-origin GET/POST without Origin only if Referer matches (or for /health)
+    const referer = request.headers.get('Referer');
+    if (!referer) return null;
+    try {
+      const refUrl = new URL(referer);
+      if (refUrl.origin === url.origin) return url.origin;
+    } catch {
+      return null;
+    }
+    return null;
+  }
+
+  if (origin === url.origin) return origin;
+  // Capacitor iOS / Android native app WebView origins + local dev
+  if (
+    origin === 'capacitor://localhost' ||
+    origin === 'ionic://localhost' ||
+    origin === 'https://localhost' ||
+    origin === 'http://localhost' ||
+    origin.startsWith('http://localhost:') ||
+    origin.startsWith('http://127.0.0.1:')
+  ) {
+    return origin;
+  }
+  return null;
+}
+
+function jsonResponse(body: unknown, status = 200, corsOrigin?: string | null): Response {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    Vary: 'Origin',
+  };
+  if (corsOrigin) {
+    headers['Access-Control-Allow-Origin'] = corsOrigin;
+    headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS';
+    headers['Access-Control-Allow-Headers'] = 'Content-Type';
+  }
+  return new Response(JSON.stringify(body), { status, headers });
 }
 
 function bytesToBase64Url(bytes: Uint8Array): string {
@@ -80,6 +139,15 @@ function base64UrlToBytes(input: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
+function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a[i] ^ b[i];
+  }
+  return diff === 0;
+}
+
 async function deriveAesKey(masterSecret: string): Promise<CryptoKey> {
   const raw = new TextEncoder().encode(masterSecret);
   const hash = await crypto.subtle.digest('SHA-256', raw);
@@ -93,12 +161,12 @@ async function encryptSecrets(masterSecret: string, payload: EncryptedSecretPayl
   const ciphertext = new Uint8Array(
     await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext)
   );
-  return `${TOKEN_PREFIX}.${bytesToBase64Url(iv)}.${bytesToBase64Url(ciphertext)}`;
+  return `${TOKEN_PREFIX_V2}.${bytesToBase64Url(iv)}.${bytesToBase64Url(ciphertext)}`;
 }
 
 async function decryptSecrets(masterSecret: string, token: string): Promise<EncryptedSecretPayload> {
   const parts = token.split('.');
-  if (parts.length !== 3 || parts[0] !== TOKEN_PREFIX) {
+  if (parts.length !== 3 || (parts[0] !== TOKEN_PREFIX_V2 && parts[0] !== TOKEN_PREFIX_V1)) {
     throw new Error('รูปแบบข้อมูลที่เข้ารหัสไม่ถูกต้อง');
   }
   const key = await deriveAesKey(masterSecret);
@@ -123,11 +191,42 @@ async function signHs256Jwt(payloadObj: Record<string, unknown>, secret: string)
   return `${signingInput}.${bytesToBase64Url(sig)}`;
 }
 
-function decodeJwtPayload(jwt: string): Record<string, any> {
+async function verifyAndDecodeHs256Jwt(jwt: string, secret: string): Promise<Record<string, any>> {
   const parts = jwt.split('.');
-  if (parts.length < 2) throw new Error('Invalid JWT response');
+  if (parts.length !== 3) throw new Error('Invalid JWT structure');
+  const signingInput = `${parts[0]}.${parts[1]}`;
+  const providedSig = base64UrlToBytes(parts[2]);
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const expectedSig = new Uint8Array(
+    await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(signingInput))
+  );
+  if (!constantTimeEqual(providedSig, expectedSig)) {
+    throw new Error('2C2P JWT signature verification failed');
+  }
   const bytes = base64UrlToBytes(parts[1]);
   return JSON.parse(new TextDecoder().decode(bytes)) as Record<string, any>;
+}
+
+function isTrustedOpnQrUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === 'omise.co' ||
+      host.endsWith('.omise.co') ||
+      host === 'opn.ooo' ||
+      host.endsWith('.opn.ooo')
+    );
+  } catch {
+    return false;
+  }
 }
 
 function makeKeyHint(secret: string): string {
@@ -181,7 +280,12 @@ async function createBeamCharge(args: {
         amount: amountSatang,
         currency: 'THB',
         referenceId: args.orderId,
-        terminalId: args.terminalId,
+        mode: {
+          type: 'PAIRING',
+          pairing: {
+            terminalId: args.terminalId,
+          },
+        },
         paymentMethod: {
           paymentMethodType: 'QR_PROMPT_PAY',
         },
@@ -330,20 +434,22 @@ async function createOpnCharge(args: {
     throw new Error(chgData?.message || `Opn (Omise) สร้าง Charge ไม่สำเร็จ (${chgRes.status})`);
   }
 
-  // Fetch QR image with Basic Auth and inline as data URI so browser can render it directly
+  // Fetch QR image with Basic Auth ONLY if host is trusted omise.co/opn.ooo and disable redirects
   let qrImageUrl: string | undefined;
   const downloadUri: string | undefined = chgData.source?.scannable_code?.image?.download_uri;
-  if (downloadUri) {
+  if (downloadUri && isTrustedOpnQrUrl(downloadUri)) {
     try {
-      const imgRes = await fetch(downloadUri, { headers: { Authorization: authHeader } });
+      const imgRes = await fetch(downloadUri, {
+        headers: { Authorization: authHeader },
+        redirect: 'manual',
+      });
       if (imgRes.ok) {
         const ct = imgRes.headers.get('content-type') || 'image/svg+xml';
         const buf = new Uint8Array(await imgRes.arrayBuffer());
         qrImageUrl = `data:${ct};base64,${bytesToBase64(buf)}`;
       }
     } catch {
-      // Fallback to direct URI if inline fetch fails
-      qrImageUrl = downloadUri;
+      qrImageUrl = undefined;
     }
   }
 
@@ -469,12 +575,11 @@ async function create2c2pCharge(args: {
   if (!tokenRes.ok || !tokenJson.payload) {
     throw new Error(tokenJson?.respDesc || `2C2P สร้าง Payment Token ไม่สำเร็จ (${tokenRes.status})`);
   }
-  const decoded = decodeJwtPayload(String(tokenJson.payload));
+  const decoded = await verifyAndDecodeHs256Jwt(String(tokenJson.payload), args.secretKey);
   if (decoded.respCode !== '0000' || !decoded.paymentToken) {
     throw new Error(decoded.respDesc || `2C2P ปฏิเสธคำขอ (${decoded.respCode || 'unknown'})`);
   }
 
-  // Request PPQR payload via doPayment
   const doPayRes = await fetch(`${baseUrl}/payment`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -526,7 +631,7 @@ async function poll2c2pStatus(args: {
   if (!res.ok || !json.payload) {
     throw new Error(json?.respDesc || `ตรวจสอบสถานะ 2C2P ไม่สำเร็จ (${res.status})`);
   }
-  const decoded = decodeJwtPayload(String(json.payload));
+  const decoded = await verifyAndDecodeHs256Jwt(String(json.payload), args.secretKey);
   const code = String(decoded.respCode || '');
   if (code === '0000') return { status: 'succeeded', rawStatus: code };
   if (code === '0001' || code === '1005' || code === '2001') return { status: 'pending', rawStatus: code };
@@ -541,268 +646,376 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
-    // Health check for Payment Vault encryption readiness
-    if (url.pathname === '/api/payment/health' && request.method === 'GET') {
-      return jsonResponse({
-        ok: true,
-        encryptionReady: Boolean(env.PAYMENT_ENC_KEY && env.PAYMENT_ENC_KEY.trim().length >= 16),
+    // Handle CORS preflight for Capacitor native apps & local dev
+    if (url.pathname.startsWith('/api/payment/') && request.method === 'OPTIONS') {
+      const corsOrigin = getAllowedCorsOrigin(request, url);
+      if (!corsOrigin) {
+        return jsonResponse({ ok: false, error: 'Origin not allowed' }, 403);
+      }
+      return new Response(null, {
+        status: 204,
+        headers: {
+          'Access-Control-Allow-Origin': corsOrigin,
+          'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+          'Access-Control-Allow-Headers': 'Content-Type',
+          'Access-Control-Max-Age': '86400',
+          Vary: 'Origin',
+        },
       });
     }
 
-    // Encrypt payment gateway secret key with AES-256-GCM using Cloudflare Secret
-    if (url.pathname === '/api/payment/encrypt' && request.method === 'POST') {
-      const masterKey = env.PAYMENT_ENC_KEY?.trim();
-      if (!masterKey || masterKey.length < 16) {
+    // Health check for Payment Vault encryption readiness
+    if (url.pathname === '/api/payment/health' && request.method === 'GET') {
+      const corsOrigin = getAllowedCorsOrigin(request, url);
+      return jsonResponse(
+        {
+          ok: true,
+          encryptionReady: Boolean(env.PAYMENT_ENC_KEY && env.PAYMENT_ENC_KEY.trim().length >= 16),
+        },
+        200,
+        corsOrigin
+      );
+    }
+
+    // All mutating/payment POST endpoints require an allowed Origin (same-origin web or Capacitor native)
+    if (url.pathname.startsWith('/api/payment/') && request.method === 'POST') {
+      const corsOrigin = getAllowedCorsOrigin(request, url);
+      if (!corsOrigin) {
         return jsonResponse(
-          {
-            ok: false,
-            error:
-              'ยังไม่ได้ตั้งค่า PAYMENT_ENC_KEY บน Cloudflare Worker (กรุณาเพิ่ม Secret PAYMENT_ENC_KEY ความยาวอย่างน้อย 16 ตัวอักษรใน Cloudflare Dashboard → Settings → Variables and Secrets)',
-          },
-          503
+          { ok: false, error: 'ไม่อนุญาตให้เรียก Payment API จากโดเมนภายนอก' },
+          403
         );
       }
 
-      let body: Record<string, unknown>;
-      try {
-        body = (await request.json()) as Record<string, unknown>;
-      } catch {
-        return jsonResponse({ ok: false, error: 'รูปแบบข้อมูล JSON ไม่ถูกต้อง' }, 400);
-      }
+      const clientIp = request.headers.get('CF-Connecting-IP') || 'unknown';
 
-      const brand = body.gatewayBrand;
-      const environment = body.environment;
-      const secretKey = typeof body.secretKey === 'string' ? body.secretKey.trim() : '';
-
-      if (!isValidBrand(brand)) {
-        return jsonResponse({ ok: false, error: 'ผู้ให้บริการ Payment Gateway ไม่ถูกต้อง' }, 400);
-      }
-      if (!isValidEnvironment(environment)) {
-        return jsonResponse({ ok: false, error: 'สภาพแวดล้อม (Sandbox/Production) ไม่ถูกต้อง' }, 400);
-      }
-      if (!secretKey) {
-        return jsonResponse({ ok: false, error: 'กรุณากรอก API Key / Secret Key ก่อนบันทึก' }, 400);
-      }
-
-      try {
-        const encryptedAt = new Date().toISOString();
-        const encryptedCredentials = await encryptSecrets(masterKey, {
-          brand,
-          environment,
-          secretKey,
-          encryptedAt,
-        });
-
-        return jsonResponse({
-          ok: true,
-          encryptedCredentials,
-          keyHint: makeKeyHint(secretKey),
-          encryptedAt,
-        });
-      } catch {
-        return jsonResponse({ ok: false, error: 'เข้ารหัสคีย์ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง' }, 500);
-      }
-    }
-
-    // Verify encrypted token is valid & decryptable on this Worker (never returns plaintext secret!)
-    if (url.pathname === '/api/payment/verify-token' && request.method === 'POST') {
-      const masterKey = env.PAYMENT_ENC_KEY?.trim();
-      if (!masterKey || masterKey.length < 16) {
-        return jsonResponse({ ok: false, error: 'ยังไม่ได้ตั้งค่า PAYMENT_ENC_KEY บน Cloudflare Worker' }, 503);
-      }
-      try {
-        const body = (await request.json()) as { encryptedCredentials?: string };
-        if (!body.encryptedCredentials) {
-          return jsonResponse({ ok: false, error: 'ไม่พบข้อมูลคีย์ที่เข้ารหัส' }, 400);
+      // Encrypt payment gateway credentials + bound config with AES-256-GCM
+      if (url.pathname === '/api/payment/encrypt') {
+        if (!checkRateLimit(`enc:${clientIp}`, 15)) {
+          return jsonResponse(
+            { ok: false, error: 'ส่งคำขอถี่เกินไป กรุณารอ 1 นาทีแล้วลองใหม่' },
+            429,
+            corsOrigin
+          );
         }
-        const decoded = await decryptSecrets(masterKey, body.encryptedCredentials);
-        return jsonResponse({
-          ok: true,
-          brand: decoded.brand,
-          environment: decoded.environment,
-          keyHint: makeKeyHint(decoded.secretKey),
-          encryptedAt: decoded.encryptedAt,
-        });
-      } catch {
-        return jsonResponse(
-          { ok: false, error: 'ไม่สามารถถอดรหัสคีย์ได้ (อาจถูกเข้ารหัสจากกุญแจอื่น กรุณากรอกและบันทึกคีย์ใหม่อีกครั้ง)' },
-          400
-        );
-      }
-    }
 
-    // Create EDC / Dynamic QR Charge via selected Payment Gateway
-    if (url.pathname === '/api/payment/create' && request.method === 'POST') {
-      const masterKey = env.PAYMENT_ENC_KEY?.trim();
-      if (!masterKey || masterKey.length < 16) {
-        return jsonResponse(
-          { ok: false, error: 'ยังไม่ได้ตั้งค่า PAYMENT_ENC_KEY บน Cloudflare Worker' },
-          503
-        );
-      }
+        const masterKey = env.PAYMENT_ENC_KEY?.trim();
+        if (!masterKey || masterKey.length < 16) {
+          return jsonResponse(
+            {
+              ok: false,
+              error:
+                'ยังไม่ได้ตั้งค่า PAYMENT_ENC_KEY บน Cloudflare Worker (กรุณาเพิ่ม Secret PAYMENT_ENC_KEY ใน Cloudflare Dashboard)',
+            },
+            503,
+            corsOrigin
+          );
+        }
 
-      let body: Record<string, any>;
-      try {
-        body = (await request.json()) as Record<string, any>;
-      } catch {
-        return jsonResponse({ ok: false, error: 'รูปแบบข้อมูลไม่ถูกต้อง' }, 400);
-      }
+        let body: Record<string, unknown>;
+        try {
+          body = (await request.json()) as Record<string, unknown>;
+        } catch {
+          return jsonResponse({ ok: false, error: 'รูปแบบข้อมูล JSON ไม่ถูกต้อง' }, 400, corsOrigin);
+        }
 
-      const encryptedCredentials = String(body.encryptedCredentials || '');
-      const amount = Number(body.amount || 0);
-      const orderId = String(body.orderId || `ORD-${Date.now()}`);
-      const merchantId = String(body.merchantId || '').trim();
-      const terminalId = String(body.terminalId || '').trim();
-      const beamMode: BeamPaymentMode = body.beamMode === 'screen_qr' ? 'screen_qr' : 'bolt_terminal';
+        const brand = body.gatewayBrand;
+        const environment = body.environment;
+        const secretKey = typeof body.secretKey === 'string' ? body.secretKey.trim() : '';
+        const merchantId = typeof body.merchantId === 'string' ? body.merchantId.trim() : undefined;
+        const terminalId = typeof body.terminalId === 'string' ? body.terminalId.trim() : undefined;
+        const beamMode: BeamPaymentMode | undefined =
+          body.beamMode === 'screen_qr'
+            ? 'screen_qr'
+            : body.beamMode === 'bolt_terminal'
+              ? 'bolt_terminal'
+              : undefined;
 
-      if (!encryptedCredentials) {
-        return jsonResponse(
-          { ok: false, error: 'ยังไม่ได้ตั้งค่า API Key ของ Payment Gateway (กรุณาไปที่ ตั้งค่า → Payment)' },
-          400
-        );
-      }
-      if (!Number.isFinite(amount) || amount <= 0) {
-        return jsonResponse({ ok: false, error: 'ยอดชำระเงินต้องมากกว่า 0 บาท' }, 400);
-      }
+        if (!isValidBrand(brand)) {
+          return jsonResponse({ ok: false, error: 'ผู้ให้บริการ Payment Gateway ไม่ถูกต้อง' }, 400, corsOrigin);
+        }
+        if (!isValidEnvironment(environment)) {
+          return jsonResponse({ ok: false, error: 'สภาพแวดล้อม (Sandbox/Production) ไม่ถูกต้อง' }, 400, corsOrigin);
+        }
+        if (!secretKey) {
+          return jsonResponse({ ok: false, error: 'กรุณากรอก API Key / Secret Key ก่อนบันทึก' }, 400, corsOrigin);
+        }
 
-      let decrypted: EncryptedSecretPayload;
-      try {
-        decrypted = await decryptSecrets(masterKey, encryptedCredentials);
-      } catch {
-        return jsonResponse(
-          { ok: false, error: 'ไม่สามารถถอดรหัสคีย์ได้ กรุณากรอกและบันทึกคีย์ใหม่ในหน้า ตั้งค่า → Payment' },
-          400
-        );
-      }
-
-      try {
-        let result: CreateChargeResult;
-        if (decrypted.brand === 'beam') {
-          if (!merchantId) {
-            return jsonResponse({ ok: false, error: 'ยังไม่ได้กรอก Merchant ID ของ Beam' }, 400);
+        // Validate Opn key prefix matches environment
+        if (brand === 'opn') {
+          if (environment === 'sandbox' && secretKey.startsWith('skey_live_')) {
+            return jsonResponse(
+              { ok: false, error: 'เลือกโหมด Sandbox / Test แต่กรอก Live Key (skey_live_)' },
+              400,
+              corsOrigin
+            );
           }
-          result = await createBeamCharge({
-            environment: decrypted.environment,
-            beamMode,
-            merchantId,
-            secretKey: decrypted.secretKey,
+          if (environment === 'production' && secretKey.startsWith('skey_test_')) {
+            return jsonResponse(
+              { ok: false, error: 'เลือกโหมด Production / Live แต่กรอก Test Key (skey_test_)' },
+              400,
+              corsOrigin
+            );
+          }
+        }
+
+        try {
+          const encryptedAt = new Date().toISOString();
+          const encryptedCredentials = await encryptSecrets(masterKey, {
+            brand,
+            environment,
+            secretKey,
+            merchantId: merchantId || undefined,
             terminalId: terminalId || undefined,
-            amountBaht: amount,
-            orderId,
-          });
-        } else if (decrypted.brand === 'opn') {
-          result = await createOpnCharge({
-            secretKey: decrypted.secretKey,
-            amountBaht: amount,
-            orderId,
-          });
-        } else if (decrypted.brand === 'stripe') {
-          result = await createStripeCharge({
-            secretKey: decrypted.secretKey,
-            amountBaht: amount,
-            orderId,
-          });
-        } else {
-          if (!merchantId) {
-            return jsonResponse({ ok: false, error: 'ยังไม่ได้กรอก Merchant ID ของ 2C2P' }, 400);
-          }
-          result = await create2c2pCharge({
-            environment: decrypted.environment,
-            merchantId,
-            secretKey: decrypted.secretKey,
-            amountBaht: amount,
-            orderId,
-          });
-        }
-
-        return jsonResponse({
-          ok: true,
-          brand: decrypted.brand,
-          environment: decrypted.environment,
-          ...result,
-        });
-      } catch (err: any) {
-        return jsonResponse(
-          { ok: false, error: err?.message || 'เชื่อมต่อ Payment Gateway ไม่สำเร็จ' },
-          502
-        );
-      }
-    }
-
-    // Poll EDC / Dynamic QR Charge Status
-    if (url.pathname === '/api/payment/status' && request.method === 'POST') {
-      const masterKey = env.PAYMENT_ENC_KEY?.trim();
-      if (!masterKey || masterKey.length < 16) {
-        return jsonResponse(
-          { ok: false, error: 'ยังไม่ได้ตั้งค่า PAYMENT_ENC_KEY บน Cloudflare Worker' },
-          503
-        );
-      }
-
-      let body: Record<string, any>;
-      try {
-        body = (await request.json()) as Record<string, any>;
-      } catch {
-        return jsonResponse({ ok: false, error: 'รูปแบบข้อมูลไม่ถูกต้อง' }, 400);
-      }
-
-      const encryptedCredentials = String(body.encryptedCredentials || '');
-      const chargeId = String(body.chargeId || '').trim();
-      const merchantId = String(body.merchantId || '').trim();
-      const beamMode: BeamPaymentMode = body.beamMode === 'screen_qr' ? 'screen_qr' : 'bolt_terminal';
-
-      if (!encryptedCredentials || !chargeId) {
-        return jsonResponse({ ok: false, error: 'ข้อมูลสำหรับตรวจสอบสถานะไม่ครบถ้วน' }, 400);
-      }
-
-      let decrypted: EncryptedSecretPayload;
-      try {
-        decrypted = await decryptSecrets(masterKey, encryptedCredentials);
-      } catch {
-        return jsonResponse({ ok: false, error: 'ไม่สามารถถอดรหัสคีย์ได้' }, 400);
-      }
-
-      try {
-        let pollRes: { status: 'pending' | 'succeeded' | 'failed'; rawStatus: string };
-        if (decrypted.brand === 'beam') {
-          pollRes = await pollBeamStatus({
-            environment: decrypted.environment,
             beamMode,
-            merchantId,
-            secretKey: decrypted.secretKey,
-            chargeId,
+            encryptedAt,
           });
-        } else if (decrypted.brand === 'opn') {
-          pollRes = await pollOpnStatus({
-            secretKey: decrypted.secretKey,
-            chargeId,
-          });
-        } else if (decrypted.brand === 'stripe') {
-          pollRes = await pollStripeStatus({
-            secretKey: decrypted.secretKey,
-            chargeId,
-          });
-        } else {
-          pollRes = await poll2c2pStatus({
-            environment: decrypted.environment,
-            merchantId,
-            secretKey: decrypted.secretKey,
-            chargeId,
-          });
+
+          return jsonResponse(
+            {
+              ok: true,
+              encryptedCredentials,
+              keyHint: makeKeyHint(secretKey),
+              encryptedAt,
+            },
+            200,
+            corsOrigin
+          );
+        } catch {
+          return jsonResponse({ ok: false, error: 'เข้ารหัสคีย์ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง' }, 500, corsOrigin);
+        }
+      }
+
+      // Create EDC / Dynamic QR Charge via selected Payment Gateway
+      if (url.pathname === '/api/payment/create') {
+        if (!checkRateLimit(`create:${clientIp}`, 30)) {
+          return jsonResponse(
+            { ok: false, error: 'ส่งคำสั่งสร้างรายการถี่เกินไป กรุณารอสักครู่' },
+            429,
+            corsOrigin
+          );
         }
 
-        return jsonResponse({
-          ok: true,
-          chargeId,
-          brand: decrypted.brand,
-          ...pollRes,
-        });
-      } catch (err: any) {
-        return jsonResponse(
-          { ok: false, error: err?.message || 'ตรวจสอบสถานะการชำระเงินไม่สำเร็จ' },
-          502
-        );
+        const masterKey = env.PAYMENT_ENC_KEY?.trim();
+        if (!masterKey || masterKey.length < 16) {
+          return jsonResponse(
+            { ok: false, error: 'ยังไม่ได้ตั้งค่า PAYMENT_ENC_KEY บน Cloudflare Worker' },
+            503,
+            corsOrigin
+          );
+        }
+
+        let body: Record<string, any>;
+        try {
+          body = (await request.json()) as Record<string, any>;
+        } catch {
+          return jsonResponse({ ok: false, error: 'รูปแบบข้อมูลไม่ถูกต้อง' }, 400, corsOrigin);
+        }
+
+        const encryptedCredentials = String(body.encryptedCredentials || '');
+        const amount = Number(body.amount || 0);
+        const orderId = String(body.orderId || `ORD-${Date.now()}`).slice(0, 64);
+
+        if (!encryptedCredentials) {
+          return jsonResponse(
+            { ok: false, error: 'ยังไม่ได้ตั้งค่า API Key ของ Payment Gateway (กรุณาไปที่ ตั้งค่า → Payment)' },
+            400,
+            corsOrigin
+          );
+        }
+        if (!Number.isFinite(amount) || amount < MIN_AMOUNT_BAHT || amount > MAX_AMOUNT_BAHT) {
+          return jsonResponse(
+            { ok: false, error: `ยอดชำระเงินต้องอยู่ระหว่าง ${MIN_AMOUNT_BAHT} ถึง ${MAX_AMOUNT_BAHT.toLocaleString()} บาท` },
+            400,
+            corsOrigin
+          );
+        }
+
+        let decrypted: EncryptedSecretPayload;
+        try {
+          decrypted = await decryptSecrets(masterKey, encryptedCredentials);
+        } catch {
+          return jsonResponse(
+            { ok: false, error: 'ไม่สามารถถอดรหัสคีย์ได้ กรุณากรอกและบันทึกคีย์ใหม่ในหน้า ตั้งค่า → Payment' },
+            400,
+            corsOrigin
+          );
+        }
+
+        // Use config bound inside AES-GCM ciphertext (with legacy v1 fallback only if unbound)
+        const isV2 = encryptedCredentials.startsWith(`${TOKEN_PREFIX_V2}.`);
+        const merchantId = isV2
+          ? (decrypted.merchantId || '').trim()
+          : (decrypted.merchantId || String(body.merchantId || '')).trim();
+        const terminalId = isV2
+          ? (decrypted.terminalId || '').trim()
+          : (decrypted.terminalId || String(body.terminalId || '')).trim();
+        const beamMode: BeamPaymentMode = isV2
+          ? decrypted.beamMode || 'bolt_terminal'
+          : decrypted.beamMode || (body.beamMode === 'screen_qr' ? 'screen_qr' : 'bolt_terminal');
+
+        try {
+          let result: CreateChargeResult;
+          if (decrypted.brand === 'beam') {
+            if (!merchantId) {
+              return jsonResponse({ ok: false, error: 'ยังไม่ได้กรอก Merchant ID ของ Beam' }, 400, corsOrigin);
+            }
+            result = await createBeamCharge({
+              environment: decrypted.environment,
+              beamMode,
+              merchantId,
+              secretKey: decrypted.secretKey,
+              terminalId: terminalId || undefined,
+              amountBaht: amount,
+              orderId,
+            });
+          } else if (decrypted.brand === 'opn') {
+            result = await createOpnCharge({
+              secretKey: decrypted.secretKey,
+              amountBaht: amount,
+              orderId,
+            });
+          } else if (decrypted.brand === 'stripe') {
+            result = await createStripeCharge({
+              secretKey: decrypted.secretKey,
+              amountBaht: amount,
+              orderId,
+            });
+          } else {
+            if (!merchantId) {
+              return jsonResponse({ ok: false, error: 'ยังไม่ได้กรอก Merchant ID ของ 2C2P' }, 400, corsOrigin);
+            }
+            result = await create2c2pCharge({
+              environment: decrypted.environment,
+              merchantId,
+              secretKey: decrypted.secretKey,
+              amountBaht: amount,
+              orderId,
+            });
+          }
+
+          return jsonResponse(
+            {
+              ok: true,
+              brand: decrypted.brand,
+              environment: decrypted.environment,
+              ...result,
+            },
+            200,
+            corsOrigin
+          );
+        } catch (err: any) {
+          return jsonResponse(
+            { ok: false, error: err?.message || 'เชื่อมต่อ Payment Gateway ไม่สำเร็จ' },
+            502,
+            corsOrigin
+          );
+        }
       }
+
+      // Poll EDC / Dynamic QR Charge Status
+      if (url.pathname === '/api/payment/status') {
+        if (!checkRateLimit(`status:${clientIp}`, 90)) {
+          return jsonResponse(
+            { ok: false, error: 'ตรวจสอบสถานะถี่เกินไป กรุณารอสักครู่' },
+            429,
+            corsOrigin
+          );
+        }
+
+        const masterKey = env.PAYMENT_ENC_KEY?.trim();
+        if (!masterKey || masterKey.length < 16) {
+          return jsonResponse(
+            { ok: false, error: 'ยังไม่ได้ตั้งค่า PAYMENT_ENC_KEY บน Cloudflare Worker' },
+            503,
+            corsOrigin
+          );
+        }
+
+        let body: Record<string, any>;
+        try {
+          body = (await request.json()) as Record<string, any>;
+        } catch {
+          return jsonResponse({ ok: false, error: 'รูปแบบข้อมูลไม่ถูกต้อง' }, 400, corsOrigin);
+        }
+
+        const encryptedCredentials = String(body.encryptedCredentials || '');
+        const chargeId = String(body.chargeId || '').trim();
+
+        if (!encryptedCredentials || !chargeId) {
+          return jsonResponse({ ok: false, error: 'ข้อมูลสำหรับตรวจสอบสถานะไม่ครบถ้วน' }, 400, corsOrigin);
+        }
+
+        let decrypted: EncryptedSecretPayload;
+        try {
+          decrypted = await decryptSecrets(masterKey, encryptedCredentials);
+        } catch {
+          return jsonResponse({ ok: false, error: 'ไม่สามารถถอดรหัสคีย์ได้' }, 400, corsOrigin);
+        }
+
+        const isV2 = encryptedCredentials.startsWith(`${TOKEN_PREFIX_V2}.`);
+        const merchantId = isV2
+          ? (decrypted.merchantId || '').trim()
+          : (decrypted.merchantId || String(body.merchantId || '')).trim();
+        const beamMode: BeamPaymentMode = isV2
+          ? decrypted.beamMode || 'bolt_terminal'
+          : decrypted.beamMode || (body.beamMode === 'screen_qr' ? 'screen_qr' : 'bolt_terminal');
+
+        try {
+          let pollRes: { status: 'pending' | 'succeeded' | 'failed'; rawStatus: string };
+          if (decrypted.brand === 'beam') {
+            if (!merchantId) {
+              return jsonResponse({ ok: false, error: 'ไม่พบ Merchant ID ของ Beam' }, 400, corsOrigin);
+            }
+            pollRes = await pollBeamStatus({
+              environment: decrypted.environment,
+              beamMode,
+              merchantId,
+              secretKey: decrypted.secretKey,
+              chargeId,
+            });
+          } else if (decrypted.brand === 'opn') {
+            pollRes = await pollOpnStatus({
+              secretKey: decrypted.secretKey,
+              chargeId,
+            });
+          } else if (decrypted.brand === 'stripe') {
+            pollRes = await pollStripeStatus({
+              secretKey: decrypted.secretKey,
+              chargeId,
+            });
+          } else {
+            if (!merchantId) {
+              return jsonResponse({ ok: false, error: 'ไม่พบ Merchant ID ของ 2C2P' }, 400, corsOrigin);
+            }
+            pollRes = await poll2c2pStatus({
+              environment: decrypted.environment,
+              merchantId,
+              secretKey: decrypted.secretKey,
+              chargeId,
+            });
+          }
+
+          return jsonResponse(
+            {
+              ok: true,
+              chargeId,
+              brand: decrypted.brand,
+              ...pollRes,
+            },
+            200,
+            corsOrigin
+          );
+        } catch (err: any) {
+          return jsonResponse(
+            { ok: false, error: err?.message || 'ตรวจสอบสถานะการชำระเงินไม่สำเร็จ' },
+            502,
+            corsOrigin
+          );
+        }
+      }
+
+      return jsonResponse({ ok: false, error: 'ไม่พบเส้นทาง Payment API นี้' }, 404, corsOrigin);
     }
 
     // All other routes are served by the SPA static assets
