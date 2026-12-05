@@ -404,7 +404,62 @@ export async function appendSaleRowToGoogleSheet(
   }
 }
 
-/** บันทึกสถานะฐานข้อมูลทั้งหมดลงแท็บ BoothBook_DB (แบ่ง chunk กันเกินลิมิตเซลล์) + อัปเดต Events_Summary */
+function getSaleUniqueKey(sale: PosSaleRow): string {
+  if (sale.id) return sale.id;
+  return `${sale.orderId}|${sale.date}|${sale.time}|${sale.flavor1}|${sale.flavor2}|${sale.amount}`;
+}
+
+/**
+ * รวมบิลขาย POS (posSales) ของบูธเดียวกันจากทั้ง Cloud และเครื่องนี้เข้าด้วยกัน
+ * เพื่อป้องกันกรณีเปิดใช้งาน 2 เครื่องพร้อมกันแล้วเครื่องที่เซฟทีหลังเขียนทับบิลของอีกเครื่องหาย
+ */
+function mergeMultiDeviceSalesIntoLocal(
+  local: AppDatabaseState,
+  cloud: AppDatabaseState
+): AppDatabaseState {
+  if (!cloud || !Array.isArray(cloud.events) || cloud.events.length === 0) {
+    return local;
+  }
+  const cloudEventById = new Map(cloud.events.map((ev) => [ev.id, ev]));
+  const mergedEvents = (local.events || []).map((localEv) => {
+    const cloudEv = cloudEventById.get(localEv.id);
+    if (!cloudEv) return localEv;
+
+    // รวม posSales จากเครื่องเรา + จาก Cloud โดยไม่ซ้ำ (ไม่ลบบิลของอีกเครื่องทิ้ง)
+    const seenSaleKeys = new Set<string>();
+    const mergedSales: PosSaleRow[] = [];
+    for (const s of localEv.posSales || []) {
+      const k = getSaleUniqueKey(s);
+      if (!seenSaleKeys.has(k)) {
+        seenSaleKeys.add(k);
+        mergedSales.push(s);
+      }
+    }
+    for (const s of cloudEv.posSales || []) {
+      const k = getSaleUniqueKey(s);
+      if (!seenSaleKeys.has(k)) {
+        seenSaleKeys.add(k);
+        mergedSales.push(s);
+      }
+    }
+
+    return {
+      ...localEv,
+      posSales: mergedSales,
+    };
+  });
+
+  return {
+    ...local,
+    events: mergedEvents,
+  };
+}
+
+/**
+ * บันทึกสถานะฐานข้อมูลทั้งหมดลงแท็บ BoothBook_DB (แบ่ง chunk กันเกินลิมิตเซลล์) + อัปเดต Events_Summary
+ * - ดึง Cloud ล่าสุดมา Merge บิลขาย (posSales) ก่อนเซฟ เพื่อรองรับการใช้งานหลายเครื่องพร้อมกัน
+ * - เขียน chunk ใหม่ลงไปก่อน (PUT) แล้วค่อยล้างเฉพาะแถวส่วนเกินด้านล่าง (ไม่สั่ง clear ก่อนเขียน ป้องกันชีทว่างถ้าเน็ตหลุดกลางทาง)
+ */
 export async function saveDbSnapshotToGoogleSheet(
   spreadsheetId: string,
   state: AppDatabaseState,
@@ -414,22 +469,40 @@ export async function saveDbSnapshotToGoogleSheet(
   if (!spreadsheetId || !token) return false;
 
   try {
-    const json = JSON.stringify(state);
+    // 1. ดึง Cloud Snapshot ล่าสุดมาเพื่อ Merge บิลขายจากเครื่องอื่น + นับจำนวนแถวเดิม
+    let prevChunkCount = 0;
+    let stateToSave = state;
+    try {
+      const prevRes = await fetch(
+        `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/BoothBook_DB!A:A`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      if (prevRes.ok) {
+        const prevData = await prevRes.json();
+        const prevRows = prevData?.values as string[][] | undefined;
+        if (Array.isArray(prevRows) && prevRows.length > 0) {
+          prevChunkCount = prevRows.length;
+          const joined = prevRows.map((r) => r[0] || '').join('');
+          if (joined) {
+            const cloudParsed = JSON.parse(joined) as AppDatabaseState;
+            if (cloudParsed && Array.isArray(cloudParsed.events)) {
+              stateToSave = mergeMultiDeviceSalesIntoLocal(state, cloudParsed);
+            }
+          }
+        }
+      }
+    } catch {
+      // หากอ่านข้อมูลเก่าไม่ได้ ให้ดำเนินการเขียนข้อมูลปัจจุบันต่อไปได้อย่างปลอดภัย
+    }
+
+    const json = JSON.stringify(stateToSave);
     const chunks: string[][] = [];
     for (let i = 0; i < json.length; i += CELL_CHUNK_SIZE) {
       chunks.push([json.slice(i, i + CELL_CHUNK_SIZE)]);
     }
     if (chunks.length === 0) chunks.push(['{}']);
 
-    // ล้างค่าเก่าในคอลัมน์ A ก่อนแล้วเขียน chunk ใหม่
-    await fetch(
-      `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/BoothBook_DB!A:A:clear`,
-      {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      }
-    );
-
+    // 2. เขียนข้อมูลใหม่ลงไปก่อนเสมอ (ไม่ลบชีทก่อนเขียน ป้องกันข้อมูลหายถ้าเน็ตหลุดกลางคัน)
     const dbRes = await fetch(
       `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/BoothBook_DB!A1:A${chunks.length}?valueInputOption=RAW`,
       {
@@ -442,10 +515,23 @@ export async function saveDbSnapshotToGoogleSheet(
       }
     );
 
-    // อัปเดตแท็บ Events_Summary เพื่อให้เจ้าของร้านเปิดดูสรุปบูธง่ายๆ ใน Sheet
+    if (!dbRes.ok) return false;
+
+    // 3. หลังเขียนสำเร็จแล้วเท่านั้น จึงล้างแถวส่วนเกินด้านล่าง (กรณีไฟล์ใหม่สั้นกว่าไฟล์เก่า)
+    if (prevChunkCount > chunks.length) {
+      await fetch(
+        `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/BoothBook_DB!A${chunks.length + 1}:A${prevChunkCount}:clear`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+    }
+
+    // 4. อัปเดตแท็บ Events_Summary แล้วล้างแถวผีด้านล่าง (กรณีมีบูธถูกลบ)
     const summaryRows: (string | number)[][] = [
       ['Event Name', 'Location', 'Start Date', 'End Date', 'Status', 'Total Orders', 'Gross Revenue (THB)'],
-      ...(state.events || []).map((ev) => [
+      ...(stateToSave.events || []).map((ev) => [
         ev.name || '',
         ev.location || '',
         ev.startDate || '',
@@ -456,7 +542,7 @@ export async function saveDbSnapshotToGoogleSheet(
       ]),
     ];
 
-    await fetch(
+    const sumRes = await fetch(
       `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/Events_Summary!A1:G${summaryRows.length}?valueInputOption=USER_ENTERED`,
       {
         method: 'PUT',
@@ -467,8 +553,17 @@ export async function saveDbSnapshotToGoogleSheet(
         body: JSON.stringify({ values: summaryRows }),
       }
     );
+    if (sumRes.ok) {
+      await fetch(
+        `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/Events_Summary!A${summaryRows.length + 1}:G1000:clear`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+    }
 
-    return dbRes.ok;
+    return true;
   } catch {
     return false;
   }

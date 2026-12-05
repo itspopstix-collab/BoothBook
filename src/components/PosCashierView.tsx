@@ -434,12 +434,37 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
     );
   };
 
+  const getLocalDateString = (d: Date) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+
+  const getOrCreateDeviceTag = () => {
+    try {
+      const key = 'boothbook_device_tag_v1';
+      let tag = localStorage.getItem(key);
+      if (!tag || !/^[A-Z0-9]{2}$/.test(tag)) {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        tag =
+          chars[Math.floor(Math.random() * chars.length)] +
+          chars[Math.floor(Math.random() * chars.length)];
+        localStorage.setItem(key, tag);
+      }
+      return tag;
+    } catch {
+      return 'D1';
+    }
+  };
+
   const generateOrderBatchId = () => {
     const now = new Date();
-    const dateStr = now.toISOString().slice(0, 10);
-    return `${dateStr.replace(/-/g, '').slice(2)}-${String(
-      (activeEvent.posSales?.length || 0) + 1
-    ).padStart(3, '0')}`;
+    const dateStr = getLocalDateString(now);
+    const deviceTag = getOrCreateDeviceTag();
+    const randSeq = String((activeEvent.posSales?.length || 0) + 1).padStart(3, '0');
+    const secStamp = String(now.getMinutes()).padStart(2, '0') + String(now.getSeconds()).padStart(2, '0');
+    return `${dateStr.replace(/-/g, '').slice(2)}-${deviceTag}-${randSeq}-${secStamp}`;
   };
 
   const finalizeOrder = async (
@@ -455,7 +480,7 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
     setIsSubmitting(true);
     try {
       const now = new Date();
-      const dateStr = now.toISOString().slice(0, 10);
+      const dateStr = getLocalDateString(now);
       const timeStr = now.toLocaleTimeString('en-GB');
       const orderBatchId = presetOrderBatchId || generateOrderBatchId();
 
@@ -466,10 +491,11 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
       const activeDeductedPkgIds = (state.packagingItems || [])
         .filter((p) => p.autoDeductOnSale !== false && p.usagePerCup > 0)
         .map((p) => p.id);
+      const deviceTag = getOrCreateDeviceTag();
       for (const item of cart) {
         for (let q = 0; q < item.qty; q++) {
           const saleRow: PosSaleRow = {
-            id: `pos-${activeEvent.id}-${Date.now()}-${seq++}`,
+            id: `pos-${activeEvent.id}-${deviceTag}-${Date.now()}-${seq++}`,
             orderId: orderBatchId,
             date: dateStr,
             time: timeStr,
