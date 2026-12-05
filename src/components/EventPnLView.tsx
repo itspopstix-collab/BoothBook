@@ -13,7 +13,7 @@ import {
   PackagingLot,
   PosSaleRow,
 } from '../types';
-import { SystemSimulationResult } from '../services/fifoEngine';
+import { getEffectiveEventPackagingIds, SystemSimulationResult } from '../services/fifoEngine';
 import { formatBaht, formatSignedBaht } from '../services/storage';
 import {
   fetchAllPosSalesFromCloud,
@@ -715,10 +715,13 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
       events: prev.events.map((ev) => {
         if (ev.id !== selectedEvent.id) return ev;
         const currentIds = ev.selectedPackagingItemIds || [];
-        if (currentIds.includes(itemId)) return ev;
+        const nextDismissed = (ev.dismissedPackagingItemIds || []).filter((id) => id !== itemId);
         return {
           ...ev,
-          selectedPackagingItemIds: [...currentIds, itemId],
+          selectedPackagingItemIds: currentIds.includes(itemId)
+            ? currentIds
+            : [...currentIds, itemId],
+          dismissedPackagingItemIds: nextDismissed,
         };
       }),
     }));
@@ -732,6 +735,10 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
       events: prev.events.map((ev) => {
         if (ev.id !== selectedEvent.id) return ev;
         const nextIds = (ev.selectedPackagingItemIds || []).filter((id) => id !== itemId);
+        const prevDismissed = ev.dismissedPackagingItemIds || [];
+        const nextDismissed = prevDismissed.includes(itemId)
+          ? prevDismissed
+          : [...prevDismissed, itemId];
         const nextAllocs = { ...(ev.packagingLotAllocations || {}) };
         delete nextAllocs[itemId];
         const nextExtra = { ...(ev.extraPackagingUsage || {}) };
@@ -739,6 +746,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
         return {
           ...ev,
           selectedPackagingItemIds: nextIds,
+          dismissedPackagingItemIds: nextDismissed,
           packagingLotAllocations: nextAllocs,
           extraPackagingUsage: nextExtra,
         };
@@ -1785,7 +1793,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
 
               {/* แถบเลือกเพิ่มสินค้า Consumable เข้าบูธนี้ */}
               {(() => {
-                const selectedIds = new Set(selectedEvent.selectedPackagingItemIds || []);
+                const selectedIds = getEffectiveEventPackagingIds(selectedEvent);
                 const availableItems = state.packagingItems.filter((p) => !selectedIds.has(p.id));
                 const effectiveAddId =
                   addConsumableId && availableItems.some((p) => p.id === addConsumableId)

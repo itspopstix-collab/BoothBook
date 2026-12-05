@@ -29,6 +29,28 @@ export function getEffectivePriceCategories<T extends { id: string; name: string
   return Array.isArray(priceCategories) ? priceCategories : [];
 }
 
+/**
+ * คืนค่า Set ของ Packaging/Consumable IDs ที่ใช้งานจริงในบูธนี้:
+ * - รวมรายการที่ผู้ใช้กดเพิ่มเอง (selectedPackagingItemIds)
+ * - รวมรายการที่ติ๊ก "หักลบจำนวนตามสินค้าที่ขายไป" และถูกบันทึกมากับบิลขาย POS ในบูธนี้ (deductedPackagingIds)
+ * - ยกเว้นรายการที่ผู้ใช้กดลบออกจากบูธนี้เอง (dismissedPackagingItemIds)
+ */
+export function getEffectiveEventPackagingIds(ev: BoothEvent): Set<string> {
+  const dismissed = new Set(ev.dismissedPackagingItemIds || []);
+  const active = new Set<string>();
+  for (const id of ev.selectedPackagingItemIds || []) {
+    if (!dismissed.has(id)) active.add(id);
+  }
+  for (const row of ev.posSales || []) {
+    if (Array.isArray(row.deductedPackagingIds)) {
+      for (const id of row.deductedPackagingIds) {
+        if (!dismissed.has(id)) active.add(id);
+      }
+    }
+  }
+  return active;
+}
+
 export function getRecipeSellingPrice(recipe?: FlavorRecipe | null): number {
   if (!recipe) return 0;
   if (typeof recipe.sellingPrice === 'number' && !Number.isNaN(recipe.sellingPrice)) {
@@ -653,7 +675,7 @@ function computeSingleEventFifo(
 
   // 1. คำนวณและตัดสต็อกแพ็กเกจจิ้งตามล็อตที่ผู้ใช้เลือก (เฉพาะ Consumable ที่เพิ่มเข้ามาในบูธนี้เท่านั้น)
   const packagingUsages: PackagingEventUsage[] = [];
-  const selectedPkgIds = new Set(ev.selectedPackagingItemIds || []);
+  const selectedPkgIds = getEffectiveEventPackagingIds(ev);
   for (const item of state.packagingItems) {
     if (!selectedPkgIds.has(item.id)) continue;
     let applicableCups = 0;
