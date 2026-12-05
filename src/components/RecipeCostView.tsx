@@ -1303,31 +1303,36 @@ export const RecipeCostView: React.FC<Props> = ({
                       {selectedRecipe.name}
                     </h3>
 
-                    {/* ตัวเลือกโหมดคำนวณต้นทุน/ราคา: คำนวณตามสูตร vs กรอกราคา & ต้นทุนเอง */}
-                    <div className="inline-flex items-center rounded-xl bg-[#fef9ec] p-1 border border-[#eae3cf]">
-                      <button
-                        type="button"
-                        onClick={() => handleUpdateRecipeField('costMode', 'formula')}
-                        className={`px-3 py-1 rounded-lg text-xs font-extrabold transition cursor-pointer ${
-                          selectedRecipe.costMode !== 'manual'
-                            ? 'bg-[#118cd1] text-white shadow-2xs'
-                            : 'text-[#6b8799] hover:text-[#0d3a57]'
+                    {/* Toggle Switch: ปิด = คำนวณตามสูตร, เปิด = กรอกราคา & ต้นทุนเอง */}
+                    <label className="inline-flex items-center gap-2.5 cursor-pointer select-none bg-[#fef9ec] px-3 py-1.5 rounded-xl border border-[#eae3cf]">
+                      <span
+                        className={`text-xs font-extrabold ${
+                          selectedRecipe.costMode === 'manual' ? 'text-[#118cd1]' : 'text-[#0d3a57]'
                         }`}
                       >
-                        คำนวณตามสูตร
-                      </button>
+                        กรอกราคา &amp; ต้นทุนเอง (ไม่ใช้สูตร)
+                      </span>
                       <button
                         type="button"
-                        onClick={() => handleUpdateRecipeField('costMode', 'manual')}
-                        className={`px-3 py-1 rounded-lg text-xs font-extrabold transition cursor-pointer ${
-                          selectedRecipe.costMode === 'manual'
-                            ? 'bg-[#118cd1] text-white shadow-2xs'
-                            : 'text-[#6b8799] hover:text-[#0d3a57]'
+                        role="switch"
+                        aria-checked={selectedRecipe.costMode === 'manual'}
+                        onClick={() =>
+                          handleUpdateRecipeField(
+                            'costMode',
+                            selectedRecipe.costMode === 'manual' ? 'formula' : 'manual'
+                          )
+                        }
+                        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                          selectedRecipe.costMode === 'manual' ? 'bg-[#118cd1]' : 'bg-slate-300'
                         }`}
                       >
-                        กรอกราคา &amp; ต้นทุนเอง
+                        <span
+                          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                            selectedRecipe.costMode === 'manual' ? 'translate-x-[18px]' : 'translate-x-0.5'
+                          }`}
+                        />
                       </button>
-                    </div>
+                    </label>
                   </div>
 
                   {selectedRecipe.costMode !== 'manual' && (() => {
