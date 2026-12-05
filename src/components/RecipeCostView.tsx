@@ -1310,7 +1310,7 @@ export const RecipeCostView: React.FC<Props> = ({
                           selectedRecipe.costMode === 'manual' ? 'text-[#118cd1]' : 'text-[#0d3a57]'
                         }`}
                       >
-                        กรอกราคา &amp; ต้นทุนเอง (ไม่ใช้สูตร)
+                        กรอกราคา &amp; ต้นทุนเอง
                       </span>
                       <button
                         type="button"
