@@ -125,6 +125,9 @@ export const RecipeCostView: React.FC<Props> = ({
     id: string;
     name: string;
   } | null>(null);
+  const [showAddToCategoryModal, setShowAddToCategoryModal] = useState(false);
+  const [addToCategorySearch, setAddToCategorySearch] = useState('');
+  const [addToCategorySelectedIds, setAddToCategorySelectedIds] = useState<string[]>([]);
   const [syncingFlavors, setSyncingFlavors] = useState(false);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
 
@@ -1171,6 +1174,26 @@ export const RecipeCostView: React.FC<Props> = ({
                 </div>
               )}
             </div>
+
+            {/* ปุ่ม Add สินค้าเข้า Category ที่เลือก */}
+            {(() => {
+              const activeCatObj = categoriesTable.find((c) => c.name === selectedCategoryFilter);
+              if (!activeCatObj) return null;
+              return (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddToCategorySearch('');
+                    setAddToCategorySelectedIds([]);
+                    setShowAddToCategoryModal(true);
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold text-[#118cd1] bg-[#118cd1]/10 hover:bg-[#118cd1] hover:text-white border border-[#118cd1]/25 transition cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add</span>
+                </button>
+              );
+            })()}
 
             {/* ช่องค้นหาเมนูใน Category */}
             <div className="relative">
@@ -2353,6 +2376,150 @@ export const RecipeCostView: React.FC<Props> = ({
       )}
 
       {/* Popup ยืนยันการลบสูตร */}
+      {showAddToCategoryModal &&
+        (() => {
+          const activeCatObj = categoriesTable.find((c) => c.name === selectedCategoryFilter);
+          if (!activeCatObj) return null;
+          const q = addToCategorySearch.trim().toLowerCase();
+          const candidateRecipes = state.recipes.filter((r) => {
+            const alreadyInCat =
+              r.categoryId === activeCatObj.id ||
+              (!r.categoryId && (r.category || '').trim() === activeCatObj.name);
+            if (alreadyInCat) return false;
+            if (!q) return true;
+            return (
+              r.name.toLowerCase().includes(q) ||
+              (r.category || '').toLowerCase().includes(q)
+            );
+          });
+          const togglePick = (id: string) => {
+            setAddToCategorySelectedIds((prev) =>
+              prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+            );
+          };
+          const handleConfirmAddToCat = () => {
+            if (addToCategorySelectedIds.length === 0) return;
+            const pickSet = new Set(addToCategorySelectedIds);
+            onUpdateState((prev) => ({
+              ...prev,
+              recipes: prev.recipes.map((r) =>
+                pickSet.has(r.id)
+                  ? { ...r, categoryId: activeCatObj.id, category: activeCatObj.name }
+                  : r
+              ),
+            }));
+            setShowAddToCategoryModal(false);
+            setAddToCategorySelectedIds([]);
+            setAddToCategorySearch('');
+          };
+          return (
+            <div
+              className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
+              onClick={() => setShowAddToCategoryModal(false)}
+            >
+              <div
+                className="bg-white rounded-2xl p-5 max-w-md w-full shadow-2xl border border-[#eae3cf] space-y-3.5"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-extrabold text-[#0d3a57] truncate">
+                    เพิ่มสินค้าเข้าหมวด &ldquo;{activeCatObj.name}&rdquo;
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddToCategoryModal(false)}
+                    className="text-[#6b8799] hover:text-[#0d3a57] cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-[#6b8799] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={addToCategorySearch}
+                    onChange={(e) => setAddToCategorySearch(e.target.value)}
+                    placeholder="ค้นหาชื่อสินค้า..."
+                    className="w-full border border-[#eae3cf] rounded-xl pl-8 pr-3 py-2 text-xs font-semibold text-[#0d3a57] bg-[#fef9ec]/50 focus:outline-none focus:border-[#118cd1]"
+                  />
+                </div>
+
+                <div className="max-h-72 overflow-y-auto space-y-1.5 pr-0.5">
+                  {candidateRecipes.length === 0 ? (
+                    <div className="text-center py-8 text-xs text-[#6b8799]">
+                      {q
+                        ? 'ไม่พบสินค้าที่ค้นหา'
+                        : 'สินค้าทั้งหมดอยู่ในหมวดหมู่นี้แล้ว'}
+                    </div>
+                  ) : (
+                    candidateRecipes.map((r) => {
+                      const checked = addToCategorySelectedIds.includes(r.id);
+                      const currentCat =
+                        (r.categoryId
+                          ? categoriesTable.find((c) => c.id === r.categoryId)?.name
+                          : (r.category || '').trim()) || 'ไม่มีหมวดหมู่';
+                      return (
+                        <button
+                          key={r.id}
+                          type="button"
+                          onClick={() => togglePick(r.id)}
+                          className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-left transition cursor-pointer ${
+                            checked
+                              ? 'bg-[#118cd1]/10 border-[#118cd1]'
+                              : 'bg-[#fef9ec]/40 border-[#eae3cf] hover:border-[#118cd1]/50'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span
+                              className={`w-4 h-4 rounded flex items-center justify-center shrink-0 border text-[10px] font-black ${
+                                checked
+                                  ? 'bg-[#118cd1] border-[#118cd1] text-white'
+                                  : 'bg-white border-[#c8bfa6]'
+                              }`}
+                            >
+                              {checked ? '✓' : ''}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="text-xs font-extrabold text-[#0d3a57] truncate">
+                                {r.name}
+                              </div>
+                              <div className="text-[10px] text-[#6b8799] truncate">
+                                {currentCat}
+                              </div>
+                            </div>
+                          </div>
+                          <span className="text-xs font-extrabold text-[#118cd1] shrink-0">
+                            {formatBaht(getRecipeSellingPrice(r), 0)}
+                          </span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#eae3cf]/70">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddToCategoryModal(false)}
+                    className="px-4 py-2 rounded-xl text-xs font-bold text-[#6b8799] hover:bg-slate-100 cursor-pointer"
+                  >
+                    ยกเลิก
+                  </button>
+                  <button
+                    type="button"
+                    disabled={addToCategorySelectedIds.length === 0}
+                    onClick={handleConfirmAddToCat}
+                    className="px-4 py-2 rounded-xl text-xs font-extrabold bg-[#118cd1] hover:bg-[#0e76b2] disabled:opacity-40 text-white cursor-pointer transition"
+                  >
+                    เพิ่มเข้าหมวด ({addToCategorySelectedIds.length})
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
       {pendingDeleteProduct && (
         <div
           className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
