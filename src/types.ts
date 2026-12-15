@@ -88,6 +88,43 @@ export interface SellingOption {
   createdAt?: string;
 }
 
+export type PromotionApplyMode = 'suggest' | 'auto';
+export type PromotionScope = 'item' | 'bill';
+export type PromotionDiscountType = 'percent' | 'amount';
+export type PromotionAmountBasis = 'per_unit' | 'per_bundle';
+export type PromotionTargetType = 'all' | 'price_group' | 'category' | 'recipes';
+
+export interface PromotionRule {
+  id: string;
+  name: string;
+  isActive: boolean;
+  /** 'suggest' = แนะนำให้พนักงานกดเลือกในหน้า POS, 'auto' = ลดอัตโนมัติเมื่อครบเงื่อนไข */
+  applyMode: PromotionApplyMode;
+  /** 'item' = ส่วนลดราย Item, 'bill' = ส่วนลดท้ายบิล */
+  scope: PromotionScope;
+  /** รูปแบบส่วนลด: '%' หรือ 'จำนวนเงิน (บาท)' */
+  discountType: PromotionDiscountType;
+  /** มูลค่าส่วนลด (% หรือ บาท) */
+  discountValue: number;
+  /** เพดานส่วนลดสูงสุด (บาท) สำหรับส่วนลดแบบ % */
+  maxDiscountAmount?: number;
+  /** สำหรับราย Item แบบบาท: 'per_unit' = ลดต่อชิ้น, 'per_bundle' = ลดต่อชุดที่ครบจำนวนขั้นต่ำ */
+  amountBasis?: PromotionAmountBasis;
+  /** ขอบเขตสินค้าที่เข้าร่วม */
+  targetType: PromotionTargetType;
+  targetPriceGroupIds?: string[];
+  targetCategoryIds?: string[];
+  targetRecipeIds?: string[];
+  /** เงื่อนไขจำนวนชิ้นขั้นต่ำ (0/undefined = ไม่มีขั้นต่ำ) */
+  minQty?: number;
+  /** คิดส่วนลดซ้ำทุกๆ N ชิ้น (เช่น ครบ 3 ลด 20, ซื้อ 6 ลด 40) */
+  repeatPerMinQty?: boolean;
+  /** เงื่อนไขยอดซื้อขั้นต่ำ (บาท) (0/undefined = ไม่มีขั้นต่ำ) */
+  minAmount?: number;
+  sortOrder: number;
+  createdAt?: string;
+}
+
 export interface RecipePackagingSelection {
   itemId: string;
   lotId?: string; // 'fifo' หรือ specific PackagingLot.id
@@ -451,6 +488,7 @@ export interface AppDatabaseState {
   settings: PosConnectionSettings;
   categories?: ProductCategory[];
   sellingOptions?: SellingOption[];
+  promotions?: PromotionRule[];
   packagingItems: PackagingItem[];
   packagingLots: PackagingLot[];
   ingredients: Ingredient[];

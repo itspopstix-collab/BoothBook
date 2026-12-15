@@ -10,6 +10,10 @@ import {
 } from '../services/paymentVault';
 import { getActiveBackend, queuePosSaleAndSync } from '../services/offlineSync';
 import { formatBaht } from '../services/storage';
+import {
+  allocateDiscountsToUnits,
+  evaluateCartPromotions,
+} from '../services/promotionEngine';
 import { describePricingMode } from './SellingOptionsManager';
 import {
   ShoppingBag,
@@ -28,6 +32,7 @@ import {
   Layers,
   X,
   MapPin,
+  Sparkles,
 } from 'lucide-react';
 
 interface PosCashierViewProps {
@@ -61,6 +66,8 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
   onPendingChange,
 }) => {
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [selectedPromotionIds, setSelectedPromotionIds] = useState<string[]>([]);
+  const [dismissedAutoPromotionIds, setDismissedAutoPromotionIds] = useState<string[]>([]);
   const [payMethod, setPayMethod] = useState<'cash' | 'qr' | 'edc'>('qr');
   const [cashReceived, setCashReceived] = useState<number>(0);
   const [qrImageUrl, setQrImageUrl] = useState<string>('');
@@ -242,9 +249,49 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
     return [...orderedNames, ...Array.from(extras)];
   }, [products, categoriesTable]);
 
-  const cartTotal = useMemo(() => {
-    return cart.reduce((sum, item) => sum + item.unitPrice * item.qty, 0);
-  }, [cart]);
+  const promoEval = useMemo(
+    () =>
+      evaluateCartPromotions({
+        cart,
+        promotions: state.promotions || [],
+        recipes: state.recipes || [],
+        categories: state.categories || [],
+        priceCategories: state.settings.priceCategories,
+        selectedPromotionIds,
+        dismissedAutoPromotionIds,
+      }),
+    [
+      cart,
+      state.promotions,
+      state.recipes,
+      state.categories,
+      state.settings.priceCategories,
+      selectedPromotionIds,
+      dismissedAutoPromotionIds,
+    ]
+  );
+
+  const cartSubtotal = promoEval.subtotal;
+  const cartTotal = promoEval.netTotal;
+
+  const handleTogglePromotion = (promoId: string, applyMode: 'suggest' | 'auto') => {
+    if (applyMode === 'auto') {
+      setDismissedAutoPromotionIds((prev) =>
+        prev.includes(promoId) ? prev.filter((id) => id !== promoId) : [...prev, promoId]
+      );
+    } else {
+      setSelectedPromotionIds((prev) =>
+        prev.includes(promoId) ? prev.filter((id) => id !== promoId) : [...prev, promoId]
+      );
+    }
+  };
+
+  useEffect(() => {
+    if (cart.length === 0) {
+      if (selectedPromotionIds.length > 0) setSelectedPromotionIds([]);
+      if (dismissedAutoPromotionIds.length > 0) setDismissedAutoPromotionIds([]);
+    }
+  }, [cart.length]);
 
   const totalItems = useMemo(() => {
     return cart.reduce((sum, item) => sum + item.qty, 0);
@@ -492,8 +539,11 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
         .filter((p) => p.autoDeductOnSale !== false && p.usagePerCup > 0)
         .map((p) => p.id);
       const deviceTag = getOrCreateDeviceTag();
+      const unitDiscounts = allocateDiscountsToUnits(cart, promoEval);
+      let unitIdx = 0;
       for (const item of cart) {
         for (let q = 0; q < item.qty; q++) {
+          const alloc = unitDiscounts[unitIdx++];
           const saleRow: PosSaleRow = {
             id: `pos-${activeEvent.id}-${deviceTag}-${Date.now()}-${seq++}`,
             orderId: orderBatchId,
@@ -506,8 +556,9 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
             category1: item.category1 || item.category,
             category2: item.category2 || '',
             payment: paymentLabel,
-            amount: item.unitPrice,
-            discountAmount: 0,
+            promotion: alloc?.promotionLabel || undefined,
+            amount: alloc ? alloc.netAmount : item.unitPrice,
+            discountAmount: alloc ? alloc.discountAmount : 0,
             deductedPackagingIds: activeDeductedPkgIds,
           };
 
@@ -527,6 +578,8 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
           : `บันทึก #${orderBatchId} (${paymentLabel}) ลงเครื่องแล้ว (${formatBaht(cartTotal)}) · รอซิงค์เมื่อต่อเน็ต (${latestPending} รายการ)`
       );
       setCart([]);
+      setSelectedPromotionIds([]);
+      setDismissedAutoPromotionIds([]);
       setCashReceived(0);
       setTimeout(() => setSuccessToast(null), 3500);
     } catch (err: any) {
@@ -1119,7 +1172,12 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
                 แตะที่สินค้าด้านซ้ายเพื่อเพิ่มเข้าบิล
               </div>
             ) : (
-              cart.map((item) => (
+              cart.map((item) => {
+                const lineGross = item.unitPrice * item.qty;
+                const linePromo = promoEval.itemDiscountsByCartId[item.id];
+                const lineDiscount = linePromo?.discount || 0;
+                const lineNet = Math.max(0, lineGross - lineDiscount);
+                return (
                 <div
                   key={item.id}
                   className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#fef9ec]/60 border border-[#eae3cf]/60"
@@ -1131,8 +1189,13 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
                         {item.optionLabel}
                       </div>
                     )}
-                    <div className="text-[11px] text-[#6b8799]">
-                      {formatBaht(item.unitPrice, 0)} × {item.qty}
+                    <div className="text-[11px] text-[#6b8799] flex items-center gap-1.5 flex-wrap">
+                      <span>{formatBaht(item.unitPrice, 0)} × {item.qty}</span>
+                      {lineDiscount > 0 && (
+                        <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded-md">
+                          -{formatBaht(lineDiscount, 0)}
+                        </span>
+                      )}
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -1151,19 +1214,107 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
                     >
                       <Plus className="w-3 h-3" />
                     </button>
-                    <span className="font-black text-xs text-[#0d3a57] w-14 text-right">
-                      {formatBaht(item.unitPrice * item.qty, 0)}
-                    </span>
+                    <div className="w-14 text-right">
+                      {lineDiscount > 0 && (
+                        <div className="text-[10px] text-[#9bb0be] line-through leading-none">
+                          {formatBaht(lineGross, 0)}
+                        </div>
+                      )}
+                      <span className="font-black text-xs text-[#0d3a57]">
+                        {formatBaht(lineNet, 0)}
+                      </span>
+                    </div>
                   </div>
                 </div>
-              ))
+                );
+              })
             )}
           </div>
 
+          {/* Promotion Smart Suggest & Active Promos */}
+          {cart.length > 0 &&
+            (promoEval.eligiblePromotions.length > 0 || promoEval.nearMissHints.length > 0) && (
+              <div className="p-2.5 rounded-xl bg-[#fef9ec]/80 border border-[#eae3cf] space-y-2">
+                {promoEval.eligiblePromotions.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] font-extrabold text-[#0d3a57]">
+                      <span className="inline-flex items-center gap-1 text-[#118cd1]">
+                        <Sparkles className="w-3.5 h-3.5" />
+                        โปรโมชั่นที่ใช้ได้ ({promoEval.eligiblePromotions.length})
+                      </span>
+                      <span className="text-[10px] text-[#6b8799] font-semibold">
+                        แตะเพื่อใช้ / ยกเลิก
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {promoEval.eligiblePromotions.map((ev) => (
+                        <button
+                          key={ev.promo.id}
+                          type="button"
+                          onClick={() =>
+                            handleTogglePromotion(ev.promo.id, ev.promo.applyMode)
+                          }
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
+                            ev.isApplied
+                              ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                              : 'bg-white text-[#0d3a57] border-[#118cd1]/40 hover:border-[#118cd1] hover:bg-[#118cd1]/5'
+                          }`}
+                        >
+                          <Tag className="w-3 h-3 shrink-0" />
+                          <span className="truncate max-w-[140px]">{ev.promo.name}</span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded-md text-[10px] font-black ${
+                              ev.isApplied
+                                ? 'bg-white/20 text-white'
+                                : 'bg-emerald-100 text-emerald-800'
+                            }`}
+                          >
+                            -{formatBaht(ev.discountAmount, 0)}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {promoEval.nearMissHints.length > 0 && (
+                  <div className="space-y-1 pt-1 border-t border-[#eae3cf]/60 first:border-t-0 first:pt-0">
+                    {promoEval.nearMissHints.map((hint) => (
+                      <div
+                        key={hint.promoId}
+                        className="text-[11px] text-[#6b8799] font-semibold flex items-center gap-1.5"
+                      >
+                        <Sparkles className="w-3 h-3 text-amber-500 shrink-0" />
+                        <span className="truncate">{hint.message}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
           {/* Total */}
-          <div className="pt-3 border-t border-[#eae3cf] flex items-baseline justify-between">
-            <span className="text-sm font-bold text-[#6b8799]">ยอดรวมสุทธิ</span>
-            <span className="text-2xl font-black text-[#0d3a57]">{formatBaht(cartTotal)}</span>
+          <div className="pt-3 border-t border-[#eae3cf] space-y-1">
+            {promoEval.totalDiscount > 0 && (
+              <>
+                <div className="flex items-center justify-between text-xs text-[#6b8799]">
+                  <span>ยอดก่อนส่วนลด</span>
+                  <span className="font-bold">{formatBaht(cartSubtotal)}</span>
+                </div>
+                <div className="flex items-center justify-between text-xs text-emerald-700">
+                  <span className="font-bold truncate pr-2">
+                    ส่วนลด ({promoEval.appliedPromoSummary})
+                  </span>
+                  <span className="font-black shrink-0">
+                    -{formatBaht(promoEval.totalDiscount)}
+                  </span>
+                </div>
+              </>
+            )}
+            <div className="flex items-baseline justify-between">
+              <span className="text-sm font-bold text-[#6b8799]">ยอดรวมสุทธิ</span>
+              <span className="text-2xl font-black text-[#0d3a57]">{formatBaht(cartTotal)}</span>
+            </div>
           </div>
 
           {/* Payment Method Selector */}

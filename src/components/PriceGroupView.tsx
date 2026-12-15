@@ -19,8 +19,10 @@ import {
   X,
   Layers,
   AlertTriangle,
+  Sparkles,
 } from 'lucide-react';
 import { SellingOptionsManager } from './SellingOptionsManager';
+import { PromotionManager } from './PromotionManager';
 
 interface Props {
   state: AppDatabaseState;
@@ -28,7 +30,7 @@ interface Props {
 }
 
 export const PriceGroupView: React.FC<Props> = ({ state, onUpdateState }) => {
-  const [subTab, setSubTab] = useState<'price_groups' | 'selling_options'>('price_groups');
+  const [subTab, setSubTab] = useState<'price_groups' | 'selling_options' | 'promotions'>('price_groups');
 
   const allGroups: PriceCategoryOption[] = useMemo(
     () => getEffectivePriceCategories(state.settings.priceCategories),
@@ -295,10 +297,24 @@ export const PriceGroupView: React.FC<Props> = ({ state, onUpdateState }) => {
           <Layers className="w-4 h-4" />
           <span>ตัวเลือกการขาย ({(state.sellingOptions || []).length})</span>
         </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('promotions')}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
+            subTab === 'promotions'
+              ? 'bg-[#118cd1] text-white shadow-xs'
+              : 'text-[#6b8799] hover:bg-[#fef9ec] hover:text-[#0d3a57]'
+          }`}
+        >
+          <Sparkles className="w-4 h-4" />
+          <span>โปรโมชั่น ({(state.promotions || []).length})</span>
+        </button>
       </div>
 
       {subTab === 'selling_options' ? (
         <SellingOptionsManager state={state} onUpdateState={onUpdateState} />
+      ) : subTab === 'promotions' ? (
+        <PromotionManager state={state} onUpdateState={onUpdateState} />
       ) : (
       <>
       <div className="bg-white rounded-2xl p-5 shadow-sm border border-[#eae3cf] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
