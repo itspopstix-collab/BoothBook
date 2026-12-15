@@ -1152,11 +1152,11 @@ export const SettingsView: React.FC<Props> = ({
   return (
     <div className="max-w-6xl mx-auto flex flex-col lg:flex-row gap-6 items-start">
       {/* Side Sub-tab Bar */}
-      <div className="w-full lg:w-60 shrink-0 bg-white rounded-2xl p-3 shadow-sm border border-[#eae3cf] flex lg:flex-col gap-1.5">
+      <div className="w-full lg:w-60 shrink-0 bg-white rounded-2xl p-2 sm:p-3 shadow-sm border border-[#eae3cf] flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-x-visible [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <button
           type="button"
           onClick={() => setSettingsSubTab('shop')}
-          className={`flex-1 lg:flex-none inline-flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-black transition cursor-pointer text-left ${
+          className={`shrink-0 whitespace-nowrap lg:w-full inline-flex items-center gap-2 px-3 sm:px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-black transition cursor-pointer text-left ${
             settingsSubTab === 'shop'
               ? 'bg-[#118cd1] text-white shadow-sm'
               : 'text-[#6b8799] hover:bg-[#fef9ec] hover:text-[#0d3a57]'
@@ -1168,7 +1168,7 @@ export const SettingsView: React.FC<Props> = ({
         <button
           type="button"
           onClick={() => setSettingsSubTab('general')}
-          className={`flex-1 lg:flex-none inline-flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-black transition cursor-pointer text-left ${
+          className={`shrink-0 whitespace-nowrap lg:w-full inline-flex items-center gap-2 px-3 sm:px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-black transition cursor-pointer text-left ${
             settingsSubTab === 'general'
               ? 'bg-[#118cd1] text-white shadow-sm'
               : 'text-[#6b8799] hover:bg-[#fef9ec] hover:text-[#0d3a57]'
@@ -1180,7 +1180,7 @@ export const SettingsView: React.FC<Props> = ({
         <button
           type="button"
           onClick={() => setSettingsSubTab('payment')}
-          className={`flex-1 lg:flex-none inline-flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-black transition cursor-pointer text-left ${
+          className={`shrink-0 whitespace-nowrap lg:w-full inline-flex items-center gap-2 px-3 sm:px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-black transition cursor-pointer text-left ${
             settingsSubTab === 'payment'
               ? 'bg-[#118cd1] text-white shadow-sm'
               : 'text-[#6b8799] hover:bg-[#fef9ec] hover:text-[#0d3a57]'
@@ -1192,7 +1192,7 @@ export const SettingsView: React.FC<Props> = ({
         <button
           type="button"
           onClick={() => setSettingsSubTab('users')}
-          className={`flex-1 lg:flex-none inline-flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-black transition cursor-pointer text-left ${
+          className={`shrink-0 whitespace-nowrap lg:w-full inline-flex items-center gap-2 px-3 sm:px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-black transition cursor-pointer text-left ${
             settingsSubTab === 'users'
               ? 'bg-[#118cd1] text-white shadow-sm'
               : 'text-[#6b8799] hover:bg-[#fef9ec] hover:text-[#0d3a57]'
@@ -1204,7 +1204,7 @@ export const SettingsView: React.FC<Props> = ({
         <button
           type="button"
           onClick={() => setSettingsSubTab('theme')}
-          className={`flex-1 lg:flex-none inline-flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-black transition cursor-pointer text-left ${
+          className={`shrink-0 whitespace-nowrap lg:w-full inline-flex items-center gap-2 px-3 sm:px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-black transition cursor-pointer text-left ${
             settingsSubTab === 'theme'
               ? 'bg-[#118cd1] text-white shadow-sm'
               : 'text-[#6b8799] hover:bg-[#fef9ec] hover:text-[#0d3a57]'

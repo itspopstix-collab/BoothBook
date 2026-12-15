@@ -1551,7 +1551,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                     type="text"
                     value={selectedEvent.name}
                     onChange={(e) => handleUpdateEventDates('name', e.target.value)}
-                    className="text-xl font-extrabold text-[#0d3a57] bg-transparent border-b border-dashed border-[#6b8799]/40 focus:border-[#118cd1] focus:outline-none px-1 py-0.5 min-w-[280px]"
+                    className="w-full sm:w-auto sm:min-w-[280px] text-lg sm:text-xl font-extrabold text-[#0d3a57] bg-transparent border-b border-dashed border-[#6b8799]/40 focus:border-[#118cd1] focus:outline-none px-1 py-0.5"
                   />
                   <button
                     onClick={() => handleDeleteEvent(selectedEvent.id)}
@@ -1586,14 +1586,14 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3 text-xs text-[#0d3a57]">
-                  <label className="flex items-center gap-1.5 bg-[#fef9ec] px-3 py-1.5 rounded-lg border border-[#eae3cf]">
-                    <MapPin className="w-3.5 h-3.5 text-[#118cd1]" />
-                    <span className="font-semibold text-[#6b8799]">สถานที่:</span>
+                  <label className="flex items-center gap-1.5 bg-[#fef9ec] px-3 py-1.5 rounded-lg border border-[#eae3cf] max-w-full">
+                    <MapPin className="w-3.5 h-3.5 text-[#118cd1] shrink-0" />
+                    <span className="font-semibold text-[#6b8799] shrink-0">สถานที่:</span>
                     <input
                       type="text"
                       value={selectedEvent.location}
                       onChange={(e) => handleUpdateEventDates('location', e.target.value)}
-                      className="bg-transparent font-bold focus:outline-none w-36"
+                      className="bg-transparent font-bold focus:outline-none min-w-0 flex-1 sm:w-36"
                     />
                   </label>
 
@@ -2643,12 +2643,12 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-1.5 bg-[#fef9ec] p-1.5 rounded-xl border border-[#eae3cf] text-xs font-bold">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <div className="w-full sm:w-auto flex flex-col sm:flex-row sm:items-center gap-1.5 bg-[#fef9ec] p-1.5 rounded-xl border border-[#eae3cf] text-xs font-bold">
                   <button
                     type="button"
                     onClick={() => handleSetIngredientCostMode('pos_cups')}
-                    className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-lg transition cursor-pointer text-center ${
                       (selectedEvent.ingredientCostMode || 'pos_cups') === 'pos_cups'
                         ? 'bg-[#118cd1] text-white'
                         : 'text-[#6b8799]'
@@ -2659,7 +2659,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                   <button
                     type="button"
                     onClick={() => handleSetIngredientCostMode('produced_batches')}
-                    className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-lg transition cursor-pointer text-center ${
                       selectedEvent.ingredientCostMode === 'produced_batches'
                         ? 'bg-[#118cd1] text-white'
                         : 'text-[#6b8799]'

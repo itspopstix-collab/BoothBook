@@ -1298,17 +1298,17 @@ export const RecipeCostView: React.FC<Props> = ({
                 )}
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-lg font-extrabold text-[#0d3a57]">
+                    <h3 className="text-base sm:text-lg font-extrabold text-[#0d3a57] break-words">
                       {selectedRecipe.costMode === 'manual' ? 'สินค้า:' : 'สูตรการผลิต:'}{' '}
                       {selectedRecipe.name}
                     </h3>
 
                     {/* ตัวเลือกสลับดู/กรอก: คำนวณตามสูตร vs กรอกราคา & ต้นทุนเอง */}
-                    <div className="inline-flex items-center rounded-xl bg-[#fef9ec] p-1 border border-[#eae3cf]">
+                    <div className="w-full sm:w-auto grid grid-cols-2 sm:inline-flex items-center rounded-xl bg-[#fef9ec] p-1 border border-[#eae3cf] gap-1 sm:gap-0">
                       <button
                         type="button"
                         onClick={() => handleUpdateRecipeField('costMode', 'formula')}
-                        className={`px-3 py-1 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                        className={`px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-lg text-[11px] sm:text-xs font-extrabold transition cursor-pointer text-center ${
                           selectedRecipe.costMode !== 'manual'
                             ? 'bg-[#118cd1] text-white shadow-2xs'
                             : 'text-[#6b8799] hover:text-[#0d3a57]'
@@ -1319,7 +1319,7 @@ export const RecipeCostView: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => handleUpdateRecipeField('costMode', 'manual')}
-                        className={`px-3 py-1 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                        className={`px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-lg text-[11px] sm:text-xs font-extrabold transition cursor-pointer text-center ${
                           selectedRecipe.costMode === 'manual'
                             ? 'bg-[#118cd1] text-white shadow-2xs'
                             : 'text-[#6b8799] hover:text-[#0d3a57]'

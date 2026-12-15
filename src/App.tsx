@@ -509,7 +509,7 @@ export const App: React.FC<{
       </aside>
 
       {/* Right Content Wrapper */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="flex-1 min-w-0 flex flex-col overflow-x-hidden">
         {/* Mobile Top Bar */}
         <header className="lg:hidden sticky top-0 z-30 bg-[#fef9ec]/95 backdrop-blur-md border-b border-[#eae3cf] px-4 pb-3 safe-area-top flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -544,8 +544,8 @@ export const App: React.FC<{
 
         {/* แถบสรุปยอดสะสม (แสดงเฉพาะ Owner) */}
         {isOwner && (
-          <div className="sticky top-0 z-20 bg-white/90 backdrop-blur-md border-b border-[#eae3cf] px-4 lg:px-6 py-2.5">
-            <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="lg:sticky lg:top-0 z-20 bg-white/90 backdrop-blur-md border-b border-[#eae3cf] px-3 sm:px-4 lg:px-6 py-2.5">
+            <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 sm:gap-3 text-[11px] sm:text-xs">
               <div className="flex flex-wrap items-center gap-3">
                 <span className="flex items-center gap-1.5 font-bold text-[#0d3a57]">
                   <TrendingUp className="w-4 h-4 text-[#118cd1]" />

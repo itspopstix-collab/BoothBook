@@ -271,42 +271,42 @@ export const PriceGroupView: React.FC<Props> = ({ state, onUpdateState }) => {
 
   return (
     <div className="space-y-6">
-      {/* Sub-tab Switcher: Price Group vs ตัวเลือกการขาย */}
-      <div className="inline-flex bg-white p-1.5 rounded-2xl border border-[#eae3cf] shadow-sm gap-1.5">
+      {/* Sub-tab Switcher: Price Group vs ตัวเลือกการขาย vs โปรโมชั่น */}
+      <div className="flex sm:inline-flex max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden bg-white p-1.5 rounded-2xl border border-[#eae3cf] shadow-sm gap-1.5">
         <button
           type="button"
           onClick={() => setSubTab('price_groups')}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
+          className={`shrink-0 whitespace-nowrap inline-flex items-center gap-2 px-3 sm:px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
             subTab === 'price_groups'
               ? 'bg-[#118cd1] text-white shadow-xs'
               : 'text-[#6b8799] hover:bg-[#fef9ec] hover:text-[#0d3a57]'
           }`}
         >
-          <Tags className="w-4 h-4" />
+          <Tags className="w-4 h-4 shrink-0" />
           <span>Price Group ({allGroups.length})</span>
         </button>
         <button
           type="button"
           onClick={() => setSubTab('selling_options')}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
+          className={`shrink-0 whitespace-nowrap inline-flex items-center gap-2 px-3 sm:px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
             subTab === 'selling_options'
               ? 'bg-[#118cd1] text-white shadow-xs'
               : 'text-[#6b8799] hover:bg-[#fef9ec] hover:text-[#0d3a57]'
           }`}
         >
-          <Layers className="w-4 h-4" />
+          <Layers className="w-4 h-4 shrink-0" />
           <span>ตัวเลือกการขาย ({(state.sellingOptions || []).length})</span>
         </button>
         <button
           type="button"
           onClick={() => setSubTab('promotions')}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
+          className={`shrink-0 whitespace-nowrap inline-flex items-center gap-2 px-3 sm:px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer ${
             subTab === 'promotions'
               ? 'bg-[#118cd1] text-white shadow-xs'
               : 'text-[#6b8799] hover:bg-[#fef9ec] hover:text-[#0d3a57]'
           }`}
         >
-          <Sparkles className="w-4 h-4" />
+          <Sparkles className="w-4 h-4 shrink-0" />
           <span>โปรโมชั่น ({(state.promotions || []).length})</span>
         </button>
       </div>

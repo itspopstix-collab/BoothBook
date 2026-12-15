@@ -481,7 +481,7 @@ export const PromotionManager: React.FC<Props> = ({ state, onUpdateState }) => {
               <label className="block text-[11px] font-bold text-[#6b8799] mb-1">
                 สินค้าที่ร่วมรายการ
               </label>
-              <div className="grid grid-cols-4 gap-1.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 {(
                   [
                     { value: 'all', label: 'ทั้งหมด' },
@@ -672,14 +672,14 @@ export const PromotionManager: React.FC<Props> = ({ state, onUpdateState }) => {
           {promotions.map((promo) => (
             <div
               key={promo.id}
-              className={`bg-white p-4 rounded-2xl border transition flex items-center justify-between gap-3 ${
+              className={`bg-white p-4 rounded-2xl border transition flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 ${
                 promo.isActive
                   ? 'border-[#eae3cf] shadow-xs'
                   : 'border-[#eae3cf]/60 opacity-55'
               }`}
             >
-              <div className="min-w-0 space-y-1">
-                <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center gap-2 min-w-0">
                   <span className="font-extrabold text-sm text-[#0d3a57] truncate">
                     {promo.name}
                   </span>
@@ -696,11 +696,11 @@ export const PromotionManager: React.FC<Props> = ({ state, onUpdateState }) => {
                   <span className="px-1.5 py-0.5 rounded-md bg-sky-50 text-sky-700">
                     {promo.applyMode === 'auto' ? 'อัตโนมัติ' : 'แนะนำ'}
                   </span>
-                  <span className="truncate">{getShortMeta(promo)}</span>
+                  <span className="break-words">{getShortMeta(promo)}</span>
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center justify-end gap-1.5 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-[#eae3cf]/50">
                 <button
                   type="button"
                   onClick={() => handleToggleActive(promo.id)}

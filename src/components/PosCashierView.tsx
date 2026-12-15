@@ -754,7 +754,7 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
                 <select
                   value={activeEvent.id}
                   onChange={(e) => onSelectActiveEvent?.(e.target.value)}
-                  className="bg-[#fef9ec] border border-[#eae3cf] hover:border-[#118cd1] rounded-lg px-2.5 py-1 text-xs font-extrabold text-[#118cd1] focus:outline-none focus:border-[#118cd1] cursor-pointer"
+                  className="max-w-full min-w-0 bg-[#fef9ec] border border-[#eae3cf] hover:border-[#118cd1] rounded-lg px-2.5 py-1 text-xs font-extrabold text-[#118cd1] focus:outline-none focus:border-[#118cd1] cursor-pointer truncate"
                 >
                   {unlockedEvents.map((ev) => (
                     <option key={ev.id} value={ev.id}>
@@ -772,9 +772,9 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
           </div>
         </div>
         {successToast && (
-          <div className="bg-[#1a9a5b] text-white text-xs font-bold px-4 py-2 rounded-full shadow-md flex items-center gap-2">
-            <CheckCircle className="w-4 h-4" />
-            {successToast}
+          <div className="bg-[#1a9a5b] text-white text-xs font-bold px-4 py-2 rounded-2xl sm:rounded-full shadow-md flex items-center gap-2 max-w-full">
+            <CheckCircle className="w-4 h-4 shrink-0" />
+            <span className="break-words">{successToast}</span>
           </div>
         )}
       </div>
