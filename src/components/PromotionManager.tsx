@@ -299,10 +299,10 @@ export const PromotionManager: React.FC<Props> = ({ state, onUpdateState }) => {
             </div>
           )}
 
-          {/* Row 1: Name + Mode */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {/* Block 1: Name + POS Mode */}
+          <div className="p-3.5 rounded-2xl bg-[#fef9ec]/35 border border-[#eae3cf] grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="sm:col-span-2">
-              <label className="block text-[11px] font-bold text-[#6b8799] mb-1">
+              <label className="block text-xs font-extrabold text-[#0d3a57] mb-1.5">
                 ชื่อโปรโมชั่น *
               </label>
               <input
@@ -310,23 +310,23 @@ export const PromotionManager: React.FC<Props> = ({ state, onUpdateState }) => {
                 placeholder="เช่น ซื้อ 3 ลด 20"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full border border-[#eae3cf] rounded-xl px-3 py-2 text-sm font-semibold focus:outline-none focus:border-[#118cd1]"
+                className="w-full bg-white border border-[#eae3cf] rounded-xl px-3 py-2 text-sm font-semibold focus:outline-none focus:border-[#118cd1]"
                 required
               />
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-[#6b8799] mb-1">
-                ในหน้า POS
+              <label className="block text-xs font-extrabold text-[#0d3a57] mb-1.5">
+                การใช้งานใน POS
               </label>
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-2 p-1 rounded-xl bg-white border border-[#eae3cf] gap-1">
                 <button
                   type="button"
                   onClick={() => setApplyMode('suggest')}
-                  className={`py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                  className={`py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
                     applyMode === 'suggest'
-                      ? 'bg-[#118cd1] text-white border-[#118cd1]'
-                      : 'bg-[#fef9ec]/60 text-[#0d3a57] border-[#eae3cf]'
+                      ? 'bg-[#118cd1] text-white shadow-2xs'
+                      : 'text-[#6b8799] hover:text-[#0d3a57]'
                   }`}
                 >
                   แนะนำ
@@ -334,10 +334,10 @@ export const PromotionManager: React.FC<Props> = ({ state, onUpdateState }) => {
                 <button
                   type="button"
                   onClick={() => setApplyMode('auto')}
-                  className={`py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                  className={`py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
                     applyMode === 'auto'
-                      ? 'bg-[#118cd1] text-white border-[#118cd1]'
-                      : 'bg-[#fef9ec]/60 text-[#0d3a57] border-[#eae3cf]'
+                      ? 'bg-[#118cd1] text-white shadow-2xs'
+                      : 'text-[#6b8799] hover:text-[#0d3a57]'
                   }`}
                 >
                   อัตโนมัติ
@@ -346,298 +346,304 @@ export const PromotionManager: React.FC<Props> = ({ state, onUpdateState }) => {
             </div>
           </div>
 
-          {/* Row 2: Scope + Discount Type + Value */}
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-            <div>
-              <label className="block text-[11px] font-bold text-[#6b8799] mb-1">
-                ระดับ
-              </label>
-              <div className="grid grid-cols-2 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setScope('item')}
-                  className={`py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                    scope === 'item'
-                      ? 'bg-[#118cd1] text-white border-[#118cd1]'
-                      : 'bg-[#fef9ec]/60 text-[#0d3a57] border-[#eae3cf]'
-                  }`}
-                >
-                  ราย Item
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setScope('bill')}
-                  className={`py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                    scope === 'bill'
-                      ? 'bg-[#118cd1] text-white border-[#118cd1]'
-                      : 'bg-[#fef9ec]/60 text-[#0d3a57] border-[#eae3cf]'
-                  }`}
-                >
-                  ท้ายบิล
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold text-[#6b8799] mb-1">
-                ลดแบบ
-              </label>
-              <div className="grid grid-cols-2 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setDiscountType('amount')}
-                  className={`py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                    discountType === 'amount'
-                      ? 'bg-[#118cd1] text-white border-[#118cd1]'
-                      : 'bg-[#fef9ec]/60 text-[#0d3a57] border-[#eae3cf]'
-                  }`}
-                >
-                  บาท (฿)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDiscountType('percent')}
-                  className={`py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                    discountType === 'percent'
-                      ? 'bg-[#118cd1] text-white border-[#118cd1]'
-                      : 'bg-[#fef9ec]/60 text-[#0d3a57] border-[#eae3cf]'
-                  }`}
-                >
-                  %
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold text-[#6b8799] mb-1">
-                {discountType === 'percent' ? 'ส่วนลด (%) *' : 'ส่วนลด (฿) *'}
-              </label>
-              <input
-                type="number"
-                min={0}
-                max={discountType === 'percent' ? 100 : undefined}
-                step="any"
-                placeholder={discountType === 'percent' ? '10' : '20'}
-                value={discountValue}
-                onChange={(e) => setDiscountValue(e.target.value)}
-                className="w-full border border-[#eae3cf] rounded-xl px-3 py-2 text-sm font-semibold focus:outline-none focus:border-[#118cd1]"
-                required
-              />
-            </div>
-
-            {discountType === 'percent' ? (
+          {/* Block 2: Discount Settings */}
+          <div className="p-3.5 rounded-2xl bg-[#fef9ec]/35 border border-[#eae3cf] space-y-3">
+            <div className="text-xs font-black text-[#118cd1]">ส่วนลด</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div>
-                <label className="block text-[11px] font-bold text-[#6b8799] mb-1">
-                  ลดสูงสุด (฿)
+                <label className="block text-xs font-extrabold text-[#0d3a57] mb-1.5">
+                  ระดับส่วนลด
                 </label>
-                <input
-                  type="number"
-                  min={0}
-                  step="any"
-                  placeholder="ไม่จำกัด"
-                  value={maxDiscountAmount}
-                  onChange={(e) => setMaxDiscountAmount(e.target.value)}
-                  className="w-full border border-[#eae3cf] rounded-xl px-3 py-2 text-sm font-semibold focus:outline-none focus:border-[#118cd1]"
-                />
-              </div>
-            ) : scope === 'item' ? (
-              <div>
-                <label className="block text-[11px] font-bold text-[#6b8799] mb-1">
-                  คิดต่อ
-                </label>
-                <div className="grid grid-cols-2 gap-1.5">
+                <div className="grid grid-cols-2 p-1 rounded-xl bg-white border border-[#eae3cf] gap-1">
                   <button
                     type="button"
-                    onClick={() => setAmountBasis('per_bundle')}
-                    className={`py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                      amountBasis === 'per_bundle'
-                        ? 'bg-[#118cd1]/15 text-[#0d3a57] border-[#118cd1]'
-                        : 'bg-white text-[#6b8799] border-[#eae3cf]'
+                    onClick={() => setScope('item')}
+                    className={`py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                      scope === 'item'
+                        ? 'bg-[#118cd1] text-white shadow-2xs'
+                        : 'text-[#6b8799] hover:text-[#0d3a57]'
                     }`}
                   >
-                    ต่อชุด
+                    ราย Item
                   </button>
                   <button
                     type="button"
-                    onClick={() => setAmountBasis('per_unit')}
-                    className={`py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                      amountBasis === 'per_unit'
-                        ? 'bg-[#118cd1]/15 text-[#0d3a57] border-[#118cd1]'
-                        : 'bg-white text-[#6b8799] border-[#eae3cf]'
+                    onClick={() => setScope('bill')}
+                    className={`py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                      scope === 'bill'
+                        ? 'bg-[#118cd1] text-white shadow-2xs'
+                        : 'text-[#6b8799] hover:text-[#0d3a57]'
                     }`}
                   >
-                    ต่อชิ้น
+                    ท้ายบิล
                   </button>
                 </div>
               </div>
-            ) : (
-              <div />
-            )}
-          </div>
 
-          {/* Row 3: Target + Conditions */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-[#eae3cf]/60">
-            <div>
-              <label className="block text-[11px] font-bold text-[#6b8799] mb-1">
-                สินค้าที่ร่วมรายการ
-              </label>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                {(
-                  [
-                    { value: 'all', label: 'ทั้งหมด' },
-                    { value: 'price_group', label: 'Price Group' },
-                    { value: 'category', label: 'หมวดหมู่' },
-                    { value: 'recipes', label: 'เลือกเอง' },
-                  ] as { value: PromotionTargetType; label: string }[]
-                ).map((opt) => (
+              <div>
+                <label className="block text-xs font-extrabold text-[#0d3a57] mb-1.5">
+                  ประเภทส่วนลด
+                </label>
+                <div className="grid grid-cols-2 p-1 rounded-xl bg-white border border-[#eae3cf] gap-1">
                   <button
-                    key={opt.value}
                     type="button"
-                    onClick={() => setTargetType(opt.value)}
-                    className={`py-2 px-1 rounded-xl text-[11px] font-bold border transition cursor-pointer truncate ${
-                      targetType === opt.value
-                        ? 'bg-[#118cd1] text-white border-[#118cd1]'
-                        : 'bg-[#fef9ec]/60 text-[#0d3a57] border-[#eae3cf]'
+                    onClick={() => setDiscountType('amount')}
+                    className={`py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                      discountType === 'amount'
+                        ? 'bg-[#118cd1] text-white shadow-2xs'
+                        : 'text-[#6b8799] hover:text-[#0d3a57]'
                     }`}
                   >
-                    {opt.label}
+                    บาท (฿)
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    onClick={() => setDiscountType('percent')}
+                    className={`py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                      discountType === 'percent'
+                        ? 'bg-[#118cd1] text-white shadow-2xs'
+                        : 'text-[#6b8799] hover:text-[#0d3a57]'
+                    }`}
+                  >
+                    %
+                  </button>
+                </div>
               </div>
-            </div>
 
-            <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="block text-[11px] font-bold text-[#6b8799] mb-1">
-                  ขั้นต่ำ (ชิ้น)
+                <label className="block text-xs font-extrabold text-[#0d3a57] mb-1.5">
+                  {discountType === 'percent' ? 'ส่วนลด (%) *' : 'ส่วนลด (฿) *'}
                 </label>
                 <input
                   type="number"
                   min={0}
-                  step={1}
-                  placeholder="ไม่จำกัด"
-                  value={minQty}
-                  onChange={(e) => setMinQty(e.target.value)}
-                  className="w-full border border-[#eae3cf] rounded-xl px-3 py-2 text-sm font-semibold focus:outline-none focus:border-[#118cd1]"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-[#6b8799] mb-1">
-                  ขั้นต่ำ (฿)
-                </label>
-                <input
-                  type="number"
-                  min={0}
+                  max={discountType === 'percent' ? 100 : undefined}
                   step="any"
-                  placeholder="ไม่จำกัด"
-                  value={minAmount}
-                  onChange={(e) => setMinAmount(e.target.value)}
-                  className="w-full border border-[#eae3cf] rounded-xl px-3 py-2 text-sm font-semibold focus:outline-none focus:border-[#118cd1]"
+                  placeholder={discountType === 'percent' ? '10' : '20'}
+                  value={discountValue}
+                  onChange={(e) => setDiscountValue(e.target.value)}
+                  className="w-full bg-white border border-[#eae3cf] rounded-xl px-3 py-2 text-sm font-semibold focus:outline-none focus:border-[#118cd1]"
+                  required
                 />
               </div>
+
+              {discountType === 'percent' ? (
+                <div>
+                  <label className="block text-xs font-extrabold text-[#0d3a57] mb-1.5">
+                    ลดสูงสุด (฿)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    placeholder="ไม่จำกัด"
+                    value={maxDiscountAmount}
+                    onChange={(e) => setMaxDiscountAmount(e.target.value)}
+                    className="w-full bg-white border border-[#eae3cf] rounded-xl px-3 py-2 text-sm font-semibold focus:outline-none focus:border-[#118cd1]"
+                  />
+                </div>
+              ) : scope === 'item' ? (
+                <div>
+                  <label className="block text-xs font-extrabold text-[#0d3a57] mb-1.5">
+                    วิธีคิดส่วนลด
+                  </label>
+                  <div className="grid grid-cols-2 p-1 rounded-xl bg-white border border-[#eae3cf] gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setAmountBasis('per_bundle')}
+                      className={`py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                        amountBasis === 'per_bundle'
+                          ? 'bg-[#118cd1] text-white shadow-2xs'
+                          : 'text-[#6b8799] hover:text-[#0d3a57]'
+                      }`}
+                    >
+                      ต่อชุด
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAmountBasis('per_unit')}
+                      className={`py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                        amountBasis === 'per_unit'
+                          ? 'bg-[#118cd1] text-white shadow-2xs'
+                          : 'text-[#6b8799] hover:text-[#0d3a57]'
+                      }`}
+                    >
+                      ต่อชิ้น
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div />
+              )}
             </div>
           </div>
 
-          {parsedMinQty > 1 && (
-            <label className="inline-flex items-center gap-2 text-xs text-[#0d3a57] font-semibold cursor-pointer">
-              <input
-                type="checkbox"
-                checked={repeatPerMinQty}
-                onChange={(e) => setRepeatPerMinQty(e.target.checked)}
-                className="rounded accent-[#118cd1]"
-              />
-              คิดซ้ำทุกๆ {parsedMinQty} ชิ้น
-            </label>
-          )}
+          {/* Block 3: Target & Conditions */}
+          <div className="p-3.5 rounded-2xl bg-[#fef9ec]/35 border border-[#eae3cf] space-y-3">
+            <div className="text-xs font-black text-[#118cd1]">เงื่อนไขสินค้า</div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-extrabold text-[#0d3a57] mb-1.5">
+                  สินค้าที่ร่วมรายการ
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 p-1 rounded-xl bg-white border border-[#eae3cf] gap-1">
+                  {(
+                    [
+                      { value: 'all', label: 'ทั้งหมด' },
+                      { value: 'price_group', label: 'Price Group' },
+                      { value: 'category', label: 'หมวดหมู่' },
+                      { value: 'recipes', label: 'เลือกเอง' },
+                    ] as { value: PromotionTargetType; label: string }[]
+                  ).map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setTargetType(opt.value)}
+                      className={`py-1.5 px-1.5 rounded-lg text-xs font-bold transition cursor-pointer truncate ${
+                        targetType === opt.value
+                          ? 'bg-[#118cd1] text-white shadow-2xs'
+                          : 'text-[#6b8799] hover:text-[#0d3a57]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-          {/* Target pickers (only shown when needed) */}
-          {targetType === 'price_group' && (
-            <div className="flex flex-wrap gap-1.5 p-3 rounded-xl bg-[#fef9ec]/70 border border-[#eae3cf]">
-              {allGroups.map((g) => {
-                const checked = targetPriceGroupIds.includes(g.id);
-                return (
-                  <button
-                    key={g.id}
-                    type="button"
-                    onClick={() => toggleInList(g.id, setTargetPriceGroupIds)}
-                    className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
-                      checked
-                        ? 'bg-[#118cd1] text-white border-[#118cd1]'
-                        : 'bg-white text-[#0d3a57] border-[#eae3cf]'
-                    }`}
-                  >
-                    {checked && <Check className="w-3 h-3" />}
-                    <span>{g.name}</span>
-                    <span className="opacity-70">{formatBaht(g.singlePrice, 0)}</span>
-                  </button>
-                );
-              })}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-extrabold text-[#0d3a57] mb-1.5">
+                    ขั้นต่ำ (ชิ้น)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={1}
+                    placeholder="ไม่จำกัด"
+                    value={minQty}
+                    onChange={(e) => setMinQty(e.target.value)}
+                    className="w-full bg-white border border-[#eae3cf] rounded-xl px-3 py-2 text-sm font-semibold focus:outline-none focus:border-[#118cd1]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-extrabold text-[#0d3a57] mb-1.5">
+                    ขั้นต่ำ (฿)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    placeholder="ไม่จำกัด"
+                    value={minAmount}
+                    onChange={(e) => setMinAmount(e.target.value)}
+                    className="w-full bg-white border border-[#eae3cf] rounded-xl px-3 py-2 text-sm font-semibold focus:outline-none focus:border-[#118cd1]"
+                  />
+                </div>
+              </div>
             </div>
-          )}
 
-          {targetType === 'category' && (
-            <div className="flex flex-wrap gap-1.5 p-3 rounded-xl bg-[#fef9ec]/70 border border-[#eae3cf]">
-              {categories.length === 0 ? (
-                <span className="text-xs text-[#6b8799]">ยังไม่มีหมวดหมู่</span>
-              ) : (
-                categories.map((c) => {
-                  const checked = targetCategoryIds.includes(c.id);
+            {parsedMinQty > 1 && (
+              <label className="inline-flex items-center gap-2 text-xs text-[#0d3a57] font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={repeatPerMinQty}
+                  onChange={(e) => setRepeatPerMinQty(e.target.checked)}
+                  className="rounded accent-[#118cd1]"
+                />
+                คิดซ้ำทุกๆ {parsedMinQty} ชิ้น
+              </label>
+            )}
+
+            {/* Target pickers (only shown when needed) */}
+            {targetType === 'price_group' && (
+              <div className="flex flex-wrap gap-1.5 p-3 rounded-xl bg-white border border-[#eae3cf]">
+                {allGroups.map((g) => {
+                  const checked = targetPriceGroupIds.includes(g.id);
                   return (
                     <button
-                      key={c.id}
+                      key={g.id}
                       type="button"
-                      onClick={() => toggleInList(c.id, setTargetCategoryIds)}
+                      onClick={() => toggleInList(g.id, setTargetPriceGroupIds)}
                       className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
                         checked
                           ? 'bg-[#118cd1] text-white border-[#118cd1]'
-                          : 'bg-white text-[#0d3a57] border-[#eae3cf]'
+                          : 'bg-[#fef9ec]/50 text-[#0d3a57] border-[#eae3cf]'
                       }`}
                     >
                       {checked && <Check className="w-3 h-3" />}
-                      <span>{c.name}</span>
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          )}
-
-          {targetType === 'recipes' && (
-            <div className="p-3 rounded-xl bg-[#fef9ec]/70 border border-[#eae3cf] space-y-2">
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-[#6b8799] absolute left-2.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder="ค้นหาสินค้า..."
-                  value={recipeSearch}
-                  onChange={(e) => setRecipeSearch(e.target.value)}
-                  className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-[#eae3cf] bg-white text-xs focus:outline-none focus:border-[#118cd1]"
-                />
-              </div>
-              <div className="max-h-36 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                {filteredRecipes.map((r) => {
-                  const checked = targetRecipeIds.includes(r.id);
-                  return (
-                    <button
-                      key={r.id}
-                      type="button"
-                      onClick={() => toggleInList(r.id, setTargetRecipeIds)}
-                      className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg border text-left text-xs transition cursor-pointer ${
-                        checked
-                          ? 'bg-[#118cd1]/10 border-[#118cd1] text-[#0d3a57] font-bold'
-                          : 'bg-white border-[#eae3cf] text-[#0d3a57]'
-                      }`}
-                    >
-                      <span className="truncate">{r.name}</span>
-                      <span className="text-[10px] text-[#6b8799] shrink-0">
-                        {formatBaht(getRecipeSellingPrice(r), 0)}
-                      </span>
+                      <span>{g.name}</span>
+                      <span className="opacity-70">{formatBaht(g.singlePrice, 0)}</span>
                     </button>
                   );
                 })}
               </div>
-            </div>
-          )}
+            )}
+
+            {targetType === 'category' && (
+              <div className="flex flex-wrap gap-1.5 p-3 rounded-xl bg-white border border-[#eae3cf]">
+                {categories.length === 0 ? (
+                  <span className="text-xs text-[#6b8799]">ยังไม่มีหมวดหมู่</span>
+                ) : (
+                  categories.map((c) => {
+                    const checked = targetCategoryIds.includes(c.id);
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => toggleInList(c.id, setTargetCategoryIds)}
+                        className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                          checked
+                            ? 'bg-[#118cd1] text-white border-[#118cd1]'
+                            : 'bg-[#fef9ec]/50 text-[#0d3a57] border-[#eae3cf]'
+                        }`}
+                      >
+                        {checked && <Check className="w-3 h-3" />}
+                        <span>{c.name}</span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            )}
+
+            {targetType === 'recipes' && (
+              <div className="p-3 rounded-xl bg-white border border-[#eae3cf] space-y-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-[#6b8799] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="ค้นหาสินค้า..."
+                    value={recipeSearch}
+                    onChange={(e) => setRecipeSearch(e.target.value)}
+                    className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-[#eae3cf] bg-[#fef9ec]/40 text-xs focus:outline-none focus:border-[#118cd1]"
+                  />
+                </div>
+                <div className="max-h-36 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                  {filteredRecipes.map((r) => {
+                    const checked = targetRecipeIds.includes(r.id);
+                    return (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => toggleInList(r.id, setTargetRecipeIds)}
+                        className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg border text-left text-xs transition cursor-pointer ${
+                          checked
+                            ? 'bg-[#118cd1]/10 border-[#118cd1] text-[#0d3a57] font-bold'
+                            : 'bg-[#fef9ec]/30 border-[#eae3cf] text-[#0d3a57]'
+                        }`}
+                      >
+                        <span className="truncate">{r.name}</span>
+                        <span className="text-[10px] text-[#6b8799] shrink-0">
+                          {formatBaht(getRecipeSellingPrice(r), 0)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
 
           <div className="flex items-center justify-end gap-2 pt-1">
             <button
