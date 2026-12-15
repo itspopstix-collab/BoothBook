@@ -309,8 +309,8 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
         type: initialPosSales.length > 0 ? 'ok' : 'err',
         text:
           initialPosSales.length > 0
-            ? `สร้างบูธ "${newEvent.name}" และดึงยอดขายเฉพาะช่วง ${newEvent.startDate} (${newEvent.startTime}) ถึง ${newEvent.endDate} (${newEvent.endTime}) จำนวน ${initialPosSales.length} ชิ้น เรียบร้อยแล้ว!`
-            : `สร้างบูธ "${newEvent.name}" เรียบร้อยแล้ว (ยังไม่พบรายการขายในช่วงเวลา ${newEvent.startDate} ${newEvent.startTime} - ${newEvent.endDate} ${newEvent.endTime} สามารถกด Sync ภายหลังได้)`,
+            ? `สร้างบูธ "${newEvent.name}" และดึงยอดขายช่วง ${newEvent.startDate} ถึง ${newEvent.endDate} จำนวน ${initialPosSales.length} ชิ้น เรียบร้อยแล้ว!`
+            : `สร้างบูธ "${newEvent.name}" เรียบร้อยแล้ว (ยังไม่พบรายการขายในช่วงวันที่ ${newEvent.startDate} - ${newEvent.endDate} สามารถกด Sync ภายหลังได้)`,
       });
     }
   };
@@ -3321,32 +3321,7 @@ const isBatchCollapsed = collapsedBatches[batch.id];
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-[#6b8799] mb-1">
-                    เวลาเริ่มนับยอด (วันแรก)
-                  </label>
-                  <input
-                    type="time"
-                    value={newEvStartTime}
-                    onChange={(e) => setNewEvStartTime(e.target.value)}
-                    className="w-full border-2 border-[#eae3cf] rounded-xl px-3 py-2 text-sm font-semibold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-[#6b8799] mb-1">
-                    เวลาสิ้นสุดนับยอด (วันสุดท้าย)
-                  </label>
-                  <input
-                    type="time"
-                    value={newEvEndTime}
-                    onChange={(e) => setNewEvEndTime(e.target.value)}
-                    className="w-full border-2 border-[#eae3cf] rounded-xl px-3 py-2 text-sm font-semibold"
-                  />
-                </div>
-              </div>
-
-              {/* แสดงผลลัพธ์การกรองยอดขายตามช่วงวัน-เวลาแบบสดๆ */}
+              {/* แสดงผลลัพธ์การกรองยอดขายตามช่วงวันที่แบบสดๆ */}
               <div
                 className={`rounded-xl p-3 border text-xs ${
                   previewMatchedSales.length > 0
@@ -3361,7 +3336,7 @@ const isBatchCollapsed = collapsedBatches[batch.id];
                 ) : previewMatchedSales.length > 0 ? (
                   <div className="flex items-center justify-between font-bold">
                     <span>
-                      ✅ พบรายการขายตรงช่วงเวลานี้: {previewMatchedSales.length.toLocaleString()} ชิ้น
+                      ✅ พบรายการขายตรงช่วงวันที่นี้: {previewMatchedSales.length.toLocaleString()} ชิ้น
                     </span>
                     <span className="text-emerald-700">
                       ยอดขายรวม {formatBaht(previewMatchedRevenue)}
@@ -3369,8 +3344,7 @@ const isBatchCollapsed = collapsedBatches[batch.id];
                   </div>
                 ) : (
                   <span>
-                    ℹ️ ยังไม่พบรายการขายในช่วง {newEvStart} ({newEvStartTime}) ถึง {newEvEnd} (
-                    {newEvEndTime}) — สามารถสร้างบูธไว้ก่อนแล้วกด Sync ทีหลังได้
+                    ℹ️ ยังไม่พบรายการขายในช่วง {newEvStart} ถึง {newEvEnd || newEvStart} — สามารถสร้างบูธไว้ก่อนแล้วกด Sync ทีหลังได้
                   </span>
                 )}
               </div>

@@ -612,6 +612,7 @@ export const App: React.FC<{
         {canAccessTab('pos') && activeTab === 'pos' && (
           <PosCashierView
             state={state}
+            onUpdateState={handleUpdateState}
             onRecordSale={handleRecordPosSale}
             onSelectActiveEvent={handleSelectActiveEvent}
             promptPayNumber={state.settings.promptPayNumber || ''}

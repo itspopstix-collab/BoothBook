@@ -233,6 +233,14 @@ export interface BoothFlavorBatch {
   ingredients: BoothFlavorBatchIngredient[];
 }
 
+export interface PosShiftRecord {
+  id: string;
+  openedAt: string; // YYYY-MM-DDTHH:mm (เวลาท้องถิ่น)
+  closedAt?: string; // YYYY-MM-DDTHH:mm (เวลาท้องถิ่น)
+  status: 'open' | 'closed';
+  note?: string;
+}
+
 export interface BoothEvent {
   id: string;
   name: string;
@@ -250,6 +258,8 @@ export interface BoothEvent {
   recipeSnapshots?: FlavorRecipe[];
   expenses: EventExpense[];
   posSales: PosSaleRow[];
+  /** บันทึกการเปิด/ปิดกะในหน้า POS ของบูธนี้ */
+  shifts?: PosShiftRecord[];
   /**
    * ระบุวิธีคำนวณต้นทุนแยกตามสินค้าในบูธนี้ (key = ชื่อสินค้า, value = 'formula' | 'manual')
    */

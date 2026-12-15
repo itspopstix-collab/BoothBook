@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { AppDatabaseState, PosSaleRow, SellingOption } from '../types';
+import { AppDatabaseState, PosSaleRow, PosShiftRecord, SellingOption } from '../types';
 import { getEffectivePriceCategories, getRecipeSellingPrice } from '../services/fifoEngine';
 import { generatePromptPayPayload, generateQrDataUrl } from '../services/promptpay';
 import {
@@ -33,10 +33,12 @@ import {
   X,
   MapPin,
   Sparkles,
+  Clock,
 } from 'lucide-react';
 
 interface PosCashierViewProps {
   state: AppDatabaseState;
+  onUpdateState?: (updater: (prev: AppDatabaseState) => AppDatabaseState) => void;
   onRecordSale: (sale: PosSaleRow, targetEventId?: string) => void;
   onSelectActiveEvent?: (eventId: string) => void;
   promptPayNumber?: string;
@@ -60,6 +62,7 @@ interface CartItem {
 
 export const PosCashierView: React.FC<PosCashierViewProps> = ({
   state,
+  onUpdateState,
   onRecordSale,
   onSelectActiveEvent,
   promptPayNumber = '',
@@ -68,6 +71,9 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
   const [cart, setCart] = useState<CartItem[]>([]);
   const [selectedPromotionIds, setSelectedPromotionIds] = useState<string[]>([]);
   const [dismissedAutoPromotionIds, setDismissedAutoPromotionIds] = useState<string[]>([]);
+  const [shiftModalMode, setShiftModalMode] = useState<'open' | 'close' | 'history' | null>(null);
+  const [shiftDateTimeInput, setShiftDateTimeInput] = useState<string>('');
+  const [shiftNoteInput, setShiftNoteInput] = useState<string>('');
   const [payMethod, setPayMethod] = useState<'cash' | 'qr' | 'edc'>('qr');
   const [cashReceived, setCashReceived] = useState<number>(0);
   const [qrImageUrl, setQrImageUrl] = useState<string>('');
@@ -735,6 +741,108 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
     await finalizeOrder(payMethod === 'qr' ? 'QR' : 'Cash');
   };
 
+  const getNowLocalDateTimeInput = () => {
+    const d = new Date();
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mi = String(d.getMinutes()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}T${hh}:${mi}`;
+  };
+
+  const formatShiftStamp = (dt?: string) => {
+    if (!dt) return '-';
+    const [datePart, timePart] = dt.split('T');
+    if (!datePart) return dt;
+    const [, m, d] = datePart.split('-');
+    const months = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+    const mIdx = Math.max(0, Math.min(11, (Number(m) || 1) - 1));
+    return `${Number(d) || d} ${months[mIdx]} ${timePart || ''}`.trim();
+  };
+
+  const eventShifts: PosShiftRecord[] = activeEvent.shifts || [];
+  const activeShift = useMemo(
+    () => [...eventShifts].reverse().find((s) => s.status === 'open') || null,
+    [eventShifts]
+  );
+
+  const shiftSummaryStats = useMemo(() => {
+    if (!activeShift) return { count: 0, total: 0, qr: 0, cash: 0, edc: 0 };
+    const startKey = activeShift.openedAt.replace('T', ' ');
+    const endKey = (shiftDateTimeInput || getNowLocalDateTimeInput()).replace('T', ' ');
+    let count = 0;
+    let total = 0;
+    let qr = 0;
+    let cash = 0;
+    let edc = 0;
+    for (const s of activeEvent.posSales || []) {
+      const rowKey = `${s.date} ${(s.time || '00:00').slice(0, 5)}`;
+      if (rowKey >= startKey && rowKey <= endKey) {
+        const amt = Number(s.amount) || 0;
+        count += 1;
+        total += amt;
+        const pay = String(s.payment || '').toUpperCase();
+        if (pay === 'QR') qr += amt;
+        else if (pay === 'EDC') edc += amt;
+        else cash += amt;
+      }
+    }
+    return { count, total, qr, cash, edc };
+  }, [activeShift, activeEvent.posSales, shiftDateTimeInput]);
+
+  const handleOpenShiftModal = (mode: 'open' | 'close' | 'history') => {
+    setShiftDateTimeInput(getNowLocalDateTimeInput());
+    setShiftNoteInput('');
+    setShiftModalMode(mode);
+  };
+
+  const handleConfirmOpenShift = () => {
+    if (!activeEvent.id || !onUpdateState) return;
+    const openedAt = shiftDateTimeInput || getNowLocalDateTimeInput();
+    const newShift: PosShiftRecord = {
+      id: `shift-${Date.now()}`,
+      openedAt,
+      status: 'open',
+      note: shiftNoteInput.trim() || undefined,
+    };
+    onUpdateState((prev) => ({
+      ...prev,
+      events: prev.events.map((ev) =>
+        ev.id === activeEvent.id
+          ? { ...ev, shifts: [...(ev.shifts || []), newShift] }
+          : ev
+      ),
+    }));
+    setShiftModalMode(null);
+  };
+
+  const handleConfirmCloseShift = () => {
+    if (!activeEvent.id || !activeShift || !onUpdateState) return;
+    const closedAt = shiftDateTimeInput || getNowLocalDateTimeInput();
+    onUpdateState((prev) => ({
+      ...prev,
+      events: prev.events.map((ev) =>
+        ev.id === activeEvent.id
+          ? {
+              ...ev,
+              shifts: (ev.shifts || []).map((s) =>
+                s.id === activeShift.id
+                  ? {
+                      ...s,
+                      closedAt,
+                      status: 'closed',
+                      note: shiftNoteInput.trim() || s.note,
+                    }
+                  : s
+              ),
+            }
+          : ev
+      ),
+    }));
+    setShiftModalMode(null);
+  };
+
   return (
     <div className="max-w-7xl mx-auto px-4 py-4 space-y-4">
       {/* Header bar */}
@@ -771,12 +879,52 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
             </div>
           </div>
         </div>
-        {successToast && (
-          <div className="bg-[#1a9a5b] text-white text-xs font-bold px-4 py-2 rounded-2xl sm:rounded-full shadow-md flex items-center gap-2 max-w-full">
-            <CheckCircle className="w-4 h-4 shrink-0" />
-            <span className="break-words">{successToast}</span>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {activeEvent.id && onUpdateState && (
+            <>
+              {activeShift ? (
+                <>
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                    <span>เปิดกะ {formatShiftStamp(activeShift.openedAt)}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenShiftModal('close')}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow-xs transition cursor-pointer"
+                  >
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>ปิดกะ</span>
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleOpenShiftModal('open')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#1a9a5b] hover:bg-[#14824c] text-white text-xs font-extrabold shadow-xs transition cursor-pointer"
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>เปิดกะ</span>
+                </button>
+              )}
+              {eventShifts.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => handleOpenShiftModal('history')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fef9ec] hover:bg-[#f4ebd3] border border-[#eae3cf] text-[#0d3a57] text-xs font-bold transition cursor-pointer"
+                >
+                  ประวัติกะ ({eventShifts.length})
+                </button>
+              )}
+            </>
+          )}
+          {successToast && (
+            <div className="bg-[#1a9a5b] text-white text-xs font-bold px-4 py-2 rounded-2xl sm:rounded-full shadow-md flex items-center gap-2 max-w-full">
+              <CheckCircle className="w-4 h-4 shrink-0" />
+              <span className="break-words">{successToast}</span>
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -1672,6 +1820,146 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
                   </button>
                 </div>
               </div>
+            )}
+          </div>
+        </div>
+      )}
+      {/* Shift Open / Close / History Modal */}
+      {shiftModalMode && (
+        <div
+          className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
+          onClick={() => setShiftModalMode(null)}
+        >
+          <div
+            className="bg-white rounded-2xl p-5 max-w-sm w-full shadow-2xl border border-[#eae3cf] space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-extrabold text-[#0d3a57] flex items-center gap-2">
+                <Clock className="w-4 h-4 text-[#118cd1]" />
+                {shiftModalMode === 'open'
+                  ? 'เปิดกะขายหน้าร้าน'
+                  : shiftModalMode === 'close'
+                    ? 'ปิดกะขายหน้าร้าน'
+                    : `ประวัติกะ (${eventShifts.length})`}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShiftModalMode(null)}
+                className="text-[#6b8799] hover:text-[#0d3a57] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {shiftModalMode === 'history' ? (
+              <div className="max-h-72 overflow-y-auto space-y-2">
+                {[...eventShifts].reverse().map((s, idx) => (
+                  <div
+                    key={s.id}
+                    className="p-3 rounded-xl bg-[#fef9ec]/60 border border-[#eae3cf] text-xs space-y-1"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-extrabold text-[#0d3a57]">
+                        กะที่ {eventShifts.length - idx}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                          s.status === 'open'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-slate-200 text-slate-700'
+                        }`}
+                      >
+                        {s.status === 'open' ? 'เปิดอยู่' : 'ปิดแล้ว'}
+                      </span>
+                    </div>
+                    <div className="text-[#6b8799]">
+                      เปิด: <b className="text-[#0d3a57]">{formatShiftStamp(s.openedAt)}</b>
+                    </div>
+                    {s.closedAt && (
+                      <div className="text-[#6b8799]">
+                        ปิด: <b className="text-[#0d3a57]">{formatShiftStamp(s.closedAt)}</b>
+                      </div>
+                    )}
+                    {s.note && <div className="text-[#6b8799] italic">{s.note}</div>}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <>
+                {shiftModalMode === 'close' && activeShift && (
+                  <div className="p-3 rounded-xl bg-[#fef9ec] border border-[#eae3cf] text-xs space-y-1.5">
+                    <div className="flex justify-between">
+                      <span className="text-[#6b8799]">เวลาเปิดกะ:</span>
+                      <span className="font-extrabold text-[#0d3a57]">
+                        {formatShiftStamp(activeShift.openedAt)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#6b8799]">ยอดขายในกะนี้ ({shiftSummaryStats.count} ชิ้น):</span>
+                      <span className="font-black text-[#118cd1]">
+                        {formatBaht(shiftSummaryStats.total)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-[11px] text-[#6b8799]">
+                      <span>QR: {formatBaht(shiftSummaryStats.qr, 0)}</span>
+                      <span>เงินสด: {formatBaht(shiftSummaryStats.cash, 0)}</span>
+                      <span>EDC: {formatBaht(shiftSummaryStats.edc, 0)}</span>
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-bold text-[#6b8799] mb-1">
+                      {shiftModalMode === 'open' ? 'วัน-เวลาเปิดกะ' : 'วัน-เวลาปิดกะ'}
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={shiftDateTimeInput}
+                      onChange={(e) => setShiftDateTimeInput(e.target.value)}
+                      className="w-full border border-[#eae3cf] rounded-xl px-3 py-2 text-sm font-bold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-[#6b8799] mb-1">
+                      หมายเหตุ (ไม่บังคับ)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder={shiftModalMode === 'open' ? 'เช่น เงินทอนเริ่มต้น ฿1,000' : 'เช่น สรุปยอดครบตรงตามเครื่อง'}
+                      value={shiftNoteInput}
+                      onChange={(e) => setShiftNoteInput(e.target.value)}
+                      className="w-full border border-[#eae3cf] rounded-xl px-3 py-2 text-xs font-semibold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShiftModalMode(null)}
+                    className="px-4 py-2 rounded-xl text-xs font-bold text-[#6b8799] hover:bg-slate-100 cursor-pointer"
+                  >
+                    ยกเลิก
+                  </button>
+                  <button
+                    type="button"
+                    onClick={
+                      shiftModalMode === 'open'
+                        ? handleConfirmOpenShift
+                        : handleConfirmCloseShift
+                    }
+                    className={`px-4 py-2 rounded-xl text-xs font-extrabold text-white cursor-pointer transition ${
+                      shiftModalMode === 'open'
+                        ? 'bg-[#1a9a5b] hover:bg-[#14824c]'
+                        : 'bg-rose-600 hover:bg-rose-700'
+                    }`}
+                  >
+                    {shiftModalMode === 'open' ? 'ยืนยันเปิดกะ' : 'ยืนยันปิดกะ'}
+                  </button>
+                </div>
+              </>
             )}
           </div>
         </div>
