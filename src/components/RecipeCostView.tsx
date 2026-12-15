@@ -1331,10 +1331,47 @@ export const RecipeCostView: React.FC<Props> = ({
                 )}
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-base sm:text-lg font-extrabold text-[#0d3a57] break-words">
-                      {selectedRecipe.costMode === 'manual' ? 'สินค้า:' : 'สูตรการผลิต:'}{' '}
-                      {selectedRecipe.name}
-                    </h3>
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      <h3 className="text-base sm:text-lg font-extrabold text-[#0d3a57] break-words">
+                        {selectedRecipe.costMode === 'manual' ? 'สินค้า:' : 'สูตรการผลิต:'}{' '}
+                        {selectedRecipe.name}
+                      </h3>
+                      <select
+                        value={
+                          selectedRecipe.categoryId &&
+                          categoriesTable.some((c) => c.id === selectedRecipe.categoryId)
+                            ? selectedRecipe.categoryId
+                            : categoriesTable.find(
+                                (c) => c.name === (selectedRecipe.category || '').trim()
+                              )?.id || ''
+                        }
+                        onChange={(e) => {
+                          const nextCatId = e.target.value;
+                          const catObj = categoriesTable.find((c) => c.id === nextCatId);
+                          onUpdateState((prev) => ({
+                            ...prev,
+                            recipes: prev.recipes.map((r) =>
+                              r.id === selectedRecipe.id
+                                ? {
+                                    ...r,
+                                    categoryId: catObj ? catObj.id : null,
+                                    category: catObj ? catObj.name : '',
+                                  }
+                                : r
+                            ),
+                          }));
+                        }}
+                        title="เปลี่ยนหมวดหมู่สินค้า (Category)"
+                        className="bg-[#fef9ec] border border-[#eae3cf] hover:border-[#118cd1] focus:border-[#118cd1] focus:outline-none rounded-lg px-2.5 py-1 text-xs font-bold text-[#0d3a57] cursor-pointer max-w-full"
+                      >
+                        <option value="">ไม่มีหมวดหมู่</option>
+                        {categoriesTable.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
                     {/* ตัวเลือกสลับดู/กรอก: คำนวณตามสูตร vs กรอกราคา & ต้นทุนเอง + ปุ่มลบสินค้า */}
                     <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
