@@ -119,6 +119,7 @@ async function pushSaleToGoogleSheets(
             sale.promotion || '',
             sale.discountAmount || 0,
             sale.amount || 0,
+            sale.eventName || '',
           ],
         ],
       }),

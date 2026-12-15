@@ -192,6 +192,7 @@ export interface PosSaleRow {
   promotion?: string;
   discountAmount: number;
   amount: number; // ยอดสุทธิต่อถ้วย (บาท)
+  eventName?: string; // ชื่อ Event / บูธที่ขายรายการนี้ (ใช้แสดงใน Google Sheet คอลัมน์ N)
   deductedPackagingIds?: string[]; // Snapshot ของ Consumable IDs ที่ติ๊กหักสต็อกอัตโนมัติ ณ ตอนขายบิลนี้
 }
 

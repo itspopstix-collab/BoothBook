@@ -106,6 +106,7 @@ export function parseRefvPosRows(rows: string[][]): PosSaleRow[] {
     const promotion = is13Cols ? String(r[10] || '').trim() : '';
     const discountAmount = is13Cols ? Number(r[11]) || 0 : 0;
     const amount = is13Cols ? Number(r[12]) || 0 : Number(r[10]) || 0;
+    const eventName = r.length >= 14 ? String(r[13] || '').trim() || undefined : undefined;
 
     sales.push({
       orderId,
@@ -121,6 +122,7 @@ export function parseRefvPosRows(rows: string[][]): PosSaleRow[] {
       promotion,
       discountAmount,
       amount,
+      ...(eventName ? { eventName } : {}),
     });
   }
 

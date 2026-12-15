@@ -559,6 +559,7 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
             promotion: alloc?.promotionLabel || undefined,
             amount: alloc ? alloc.netAmount : item.unitPrice,
             discountAmount: alloc ? alloc.discountAmount : 0,
+            eventName: activeEvent.name || undefined,
             deductedPackagingIds: activeDeductedPkgIds,
           };
 

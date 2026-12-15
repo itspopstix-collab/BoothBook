@@ -317,16 +317,17 @@ export async function connectAndCreateGoogleSheet(
     'Promotion',
     'Discount',
     'Amount (THB)',
+    'Event',
   ];
   const existingSalesRows: (string | number)[][] = [];
   for (const ev of state.events || []) {
     for (const s of ev.posSales || []) {
-      existingSalesRows.push(saleToSheetRow(s));
+      existingSalesRows.push(saleToSheetRow(s, ev.name));
     }
   }
 
   await fetch(
-    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/Sales!A1:M${
+    `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/Sales!A1:N${
       existingSalesRows.length + 1
     }?valueInputOption=USER_ENTERED`,
     {
@@ -357,7 +358,7 @@ export async function connectAndCreateGoogleSheet(
   return { spreadsheetId, spreadsheetUrl, email };
 }
 
-function saleToSheetRow(sale: PosSaleRow): (string | number)[] {
+function saleToSheetRow(sale: PosSaleRow, eventNameOverride?: string): (string | number)[] {
   return [
     sale.orderId || '',
     sale.date || '',
@@ -372,8 +373,11 @@ function saleToSheetRow(sale: PosSaleRow): (string | number)[] {
     sale.promotion || '',
     sale.discountAmount || 0,
     sale.amount || 0,
+    eventNameOverride || sale.eventName || '',
   ];
 }
+
+let ensuredEventHeaderSheetId = '';
 
 /** เพิ่มออเดอร์ POS 1 แถวลงแท็บ Sales ผ่าน Google Sheets API v4 โดยตรง */
 export async function appendSaleRowToGoogleSheet(
@@ -385,8 +389,24 @@ export async function appendSaleRowToGoogleSheet(
   if (!spreadsheetId || !token) return false;
 
   try {
+    // อัปเดตหัวคอลัมน์ N1 = "Event" ให้ชีทเดิมอัตโนมัติ (ทำครั้งเดียวต่อ session)
+    if (ensuredEventHeaderSheetId !== spreadsheetId) {
+      ensuredEventHeaderSheetId = spreadsheetId;
+      void fetch(
+        `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/Sales!N1?valueInputOption=USER_ENTERED`,
+        {
+          method: 'PUT',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ values: [['Event']] }),
+        }
+      ).catch(() => {});
+    }
+
     const res = await fetch(
-      `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/Sales!A:M:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
+      `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/Sales!A:N:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
       {
         method: 'POST',
         headers: {
