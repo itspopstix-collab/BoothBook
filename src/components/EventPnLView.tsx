@@ -1677,7 +1677,7 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                   <div className="flex justify-between">
                     <span>จำนวนที่ขายได้:</span>
                     <b className="text-[#0d3a57]">
-                      {pnl.totalCupsSold} ชิ้น ({pnl.totalOrders} ออเดอร์)
+                      {pnl.totalCupsSold} ชิ้น
                     </b>
                   </div>
                   <div className="flex justify-between">
