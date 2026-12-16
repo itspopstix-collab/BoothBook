@@ -1606,28 +1606,16 @@ export const EventPnLView: React.FC<Props> = ({ state, sim, onUpdateState }) => 
                       onChange={(e) => handleUpdateEventDates('startDate', e.target.value)}
                       className="bg-transparent font-bold focus:outline-none"
                     />
-                    <input
-                      type="time"
-                      value={selectedEvent.startTime}
-                      onChange={(e) => handleUpdateEventDates('startTime', e.target.value)}
-                      className="bg-transparent font-bold focus:outline-none"
-                    />
                   </label>
 
                   <label className="flex items-center gap-1.5 bg-[#fef9ec] px-3 py-1.5 rounded-lg border border-[#eae3cf]">
-                    <Clock className="w-3.5 h-3.5 text-[#118cd1]" />
+                    <Calendar className="w-3.5 h-3.5 text-[#118cd1]" />
                     <span className="font-semibold text-[#6b8799]">ถึง:</span>
                     <input
                       type="date"
                       value={selectedEvent.endDate}
                       min={selectedEvent.startDate}
                       onChange={(e) => handleUpdateEventDates('endDate', e.target.value)}
-                      className="bg-transparent font-bold focus:outline-none"
-                    />
-                    <input
-                      type="time"
-                      value={selectedEvent.endTime}
-                      onChange={(e) => handleUpdateEventDates('endTime', e.target.value)}
                       className="bg-transparent font-bold focus:outline-none"
                     />
                   </label>

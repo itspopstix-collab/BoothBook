@@ -216,6 +216,27 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
     [state.events]
   );
 
+  const addDaysToYmd = (ymd: string, days: number): string => {
+    const parts = ymd.split('-').map(Number);
+    if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return ymd;
+    const dt = new Date(parts[0], parts[1] - 1, parts[2] + days);
+    const yyyy = dt.getFullYear();
+    const mm = String(dt.getMonth() + 1).padStart(2, '0');
+    const dd = String(dt.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  };
+
+  const isEventInShiftWindow = (
+    ev: { startDate?: string; endDate?: string },
+    dateStr: string
+  ): boolean => {
+    const start = (ev.startDate || '').trim();
+    if (!start || !dateStr) return false;
+    const end = (ev.endDate || start).trim();
+    const endPlusOne = addDaysToYmd(end, 1);
+    return dateStr >= start && dateStr <= endPlusOne;
+  };
+
   const resolveEventForDateTime = (now: Date) => {
     // 1. ถ้ามีบูธที่กำลังเปิดกะอยู่ ให้ใช้บูธนั้นเป็นหลัก
     const openShiftEvent = unlockedEvents.find((ev) =>
@@ -223,13 +244,9 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
     );
     if (openShiftEvent) return openShiftEvent;
 
-    // 2. ถ้าไม่ได้เปิดกะ อ่านวันที่ ณ ตอนนั้น แล้วหาบูธที่ช่วงวันที่ครอบคลุมวันนี้
+    // 2. ถ้าไม่ได้เปิดกะ อ่านวันที่ ณ ตอนนั้น แล้วหาบูธที่ช่วงวันที่ครอบคลุมวันนี้ (+1 วันหลังจบงาน)
     const todayStr = getLocalDateString(now);
-    const matchingToday = unlockedEvents.filter((ev) => {
-      const start = ev.startDate || '';
-      const end = ev.endDate || start;
-      return Boolean(start) && todayStr >= start && todayStr <= end;
-    });
+    const matchingToday = unlockedEvents.filter((ev) => isEventInShiftWindow(ev, todayStr));
     if (matchingToday.length > 0) {
       return matchingToday.find((e) => e.status === 'active') || matchingToday[0];
     }
@@ -815,15 +832,34 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
     return { count, total, qr, cash, edc };
   }, [activeShift, activeEvent.posSales, shiftDateTimeInput]);
 
+  const eligibleShiftEvents = useMemo(() => {
+    const dateStr = (shiftDateTimeInput || getNowLocalDateTimeInput()).slice(0, 10);
+    return unlockedEvents.filter((ev) => isEventInShiftWindow(ev, dateStr));
+  }, [unlockedEvents, shiftDateTimeInput]);
+
+  useEffect(() => {
+    if (shiftModalMode !== 'open') return;
+    if (!eligibleShiftEvents.some((ev) => ev.id === shiftTargetEventId)) {
+      setShiftTargetEventId(eligibleShiftEvents[0]?.id || '');
+    }
+  }, [shiftModalMode, eligibleShiftEvents, shiftTargetEventId]);
+
   const handleOpenShiftModal = (mode: 'open' | 'close' | 'history') => {
-    setShiftDateTimeInput(getNowLocalDateTimeInput());
+    const nowInput = getNowLocalDateTimeInput();
+    const todayStr = nowInput.slice(0, 10);
+    const eligibleNow = unlockedEvents.filter((ev) => isEventInShiftWindow(ev, todayStr));
+    setShiftDateTimeInput(nowInput);
     setShiftNoteInput('');
-    setShiftTargetEventId(activeEvent.id || unlockedEvents[0]?.id || '');
+    setShiftTargetEventId(
+      eligibleNow.some((ev) => ev.id === activeEvent.id)
+        ? activeEvent.id
+        : eligibleNow[0]?.id || ''
+    );
     setShiftModalMode(mode);
   };
 
   const handleConfirmOpenShift = () => {
-    const chosenEventId = shiftTargetEventId || activeEvent.id;
+    const chosenEventId = shiftTargetEventId;
     if (!chosenEventId || !onUpdateState) return;
     const openedAt = shiftDateTimeInput || getNowLocalDateTimeInput();
     const newShift: PosShiftRecord = {
@@ -1943,19 +1979,25 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
                       <label className="block text-xs font-bold text-[#6b8799] mb-1">
                         บูธ / Event ที่เปิดขาย *
                       </label>
-                      <select
-                        value={shiftTargetEventId}
-                        onChange={(e) => setShiftTargetEventId(e.target.value)}
-                        className="w-full bg-white border border-[#eae3cf] rounded-xl px-3 py-2 text-sm font-bold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
-                      >
-                        {unlockedEvents.map((ev) => (
-                          <option key={ev.id} value={ev.id}>
-                            {ev.name}
-                            {ev.location ? ` (${ev.location})` : ''} · {ev.startDate}
-                            {ev.endDate && ev.endDate !== ev.startDate ? ` - ${ev.endDate}` : ''}
-                          </option>
-                        ))}
-                      </select>
+                      {eligibleShiftEvents.length > 0 ? (
+                        <select
+                          value={shiftTargetEventId}
+                          onChange={(e) => setShiftTargetEventId(e.target.value)}
+                          className="w-full bg-white border border-[#eae3cf] rounded-xl px-3 py-2 text-sm font-bold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
+                        >
+                          {eligibleShiftEvents.map((ev) => (
+                            <option key={ev.id} value={ev.id}>
+                              {ev.name}
+                              {ev.location ? ` (${ev.location})` : ''} · {ev.startDate}
+                              {ev.endDate && ev.endDate !== ev.startDate ? ` - ${ev.endDate}` : ''}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-800">
+                          ไม่พบบูธที่เปิดขายในช่วงวันที่นี้ (แสดงเฉพาะบูธที่ตรงวันถึง +1 วันหลังจบงาน)
+                        </div>
+                      )}
                     </div>
                   )}
                   <div>
@@ -1993,12 +2035,13 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
                   </button>
                   <button
                     type="button"
+                    disabled={shiftModalMode === 'open' && eligibleShiftEvents.length === 0}
                     onClick={
                       shiftModalMode === 'open'
                         ? handleConfirmOpenShift
                         : handleConfirmCloseShift
                     }
-                    className={`px-4 py-2 rounded-xl text-xs font-extrabold text-white cursor-pointer transition ${
+                    className={`px-4 py-2 rounded-xl text-xs font-extrabold text-white cursor-pointer transition disabled:opacity-40 disabled:cursor-not-allowed ${
                       shiftModalMode === 'open'
                         ? 'bg-[#1a9a5b] hover:bg-[#14824c]'
                         : 'bg-rose-600 hover:bg-rose-700'
