@@ -389,22 +389,6 @@ export async function appendSaleRowToGoogleSheet(
   if (!spreadsheetId || !token) return false;
 
   try {
-    // อัปเดตหัวคอลัมน์ N1 = "Event" ให้ชีทเดิมอัตโนมัติ (ทำครั้งเดียวต่อ session)
-    if (ensuredEventHeaderSheetId !== spreadsheetId) {
-      ensuredEventHeaderSheetId = spreadsheetId;
-      void fetch(
-        `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/Sales!N1?valueInputOption=USER_ENTERED`,
-        {
-          method: 'PUT',
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ values: [['Event']] }),
-        }
-      ).catch(() => {});
-    }
-
     const res = await fetch(
       `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/Sales!A:N:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
       {
@@ -418,6 +402,29 @@ export async function appendSaleRowToGoogleSheet(
         }),
       }
     );
+
+    // อัปเดตหัวคอลัมน์ N1 = "Event" หลัง append สำเร็จ (เพื่อให้แน่ใจว่าชีทมีคอลัมน์ N แล้ว)
+    if (res.ok && ensuredEventHeaderSheetId !== spreadsheetId) {
+      try {
+        const headerRes = await fetch(
+          `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/Sales!N1?valueInputOption=USER_ENTERED`,
+          {
+            method: 'PUT',
+            headers: {
+              Authorization: `Bearer ${token}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ values: [['Event']] }),
+          }
+        );
+        if (headerRes.ok) {
+          ensuredEventHeaderSheetId = spreadsheetId;
+        }
+      } catch {
+        // ignore header update error
+      }
+    }
+
     return res.ok;
   } catch {
     return false;
