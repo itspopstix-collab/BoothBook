@@ -34,7 +34,16 @@ import {
   isOnline as checkOnline,
 } from './services/offlineSync';
 import {
+  dismissLatestRelease,
+  getPushClientStatus,
+  isLatestReleaseDismissed,
+  LATEST_RELEASE_BODY,
+  LATEST_RELEASE_TITLE,
+  subscribeToPushNotifications,
+} from './services/pushNotifications';
+import {
   BarChart3,
+  Bell,
   Package,
   IceCream,
   Tags,
@@ -87,6 +96,31 @@ export const App: React.FC<{
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [online, setOnline] = useState<boolean>(() => checkOnline());
   const [pendingSyncCount, setPendingSyncCount] = useState<number>(() => getPendingOrdersCount());
+  const [showUpdateBanner, setShowUpdateBanner] = useState<boolean>(() => !isLatestReleaseDismissed());
+  const [pushBannerSubscribed, setPushBannerSubscribed] = useState<boolean>(false);
+  const [pushBannerBusy, setPushBannerBusy] = useState<boolean>(false);
+  const [pushBannerMsg, setPushBannerMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!showUpdateBanner) return;
+    getPushClientStatus()
+      .then((st) => {
+        if (st.subscribed) setPushBannerSubscribed(true);
+      })
+      .catch(() => {});
+  }, [showUpdateBanner]);
+
+  const handleQuickEnablePush = async () => {
+    setPushBannerBusy(true);
+    setPushBannerMsg(null);
+    try {
+      const res = await subscribeToPushNotifications();
+      setPushBannerMsg(res.message);
+      if (res.ok) setPushBannerSubscribed(true);
+    } finally {
+      setPushBannerBusy(false);
+    }
+  };
   const [syncStatus, setSyncStatus] = useState<SyncStatusInfo>({
     diskSaved: true,
     cloudSynced: true,
@@ -609,6 +643,43 @@ export const App: React.FC<{
 
         {/* Main Content Area */}
         <main className="flex-1 py-4 px-2 sm:px-4">
+        {showUpdateBanner && (
+          <div className="max-w-7xl mx-auto mb-4 px-3.5 py-3 rounded-2xl bg-gradient-to-r from-[#0d3a57] to-[#118cd1] text-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="min-w-0 space-y-0.5">
+              <div className="text-xs sm:text-sm font-black">{LATEST_RELEASE_TITLE}</div>
+              <div className="text-[11px] sm:text-xs text-white/90 leading-relaxed">
+                {LATEST_RELEASE_BODY}
+              </div>
+              {pushBannerMsg && (
+                <div className="text-[11px] font-bold text-amber-200 pt-0.5">{pushBannerMsg}</div>
+              )}
+            </div>
+            <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+              {!pushBannerSubscribed && (
+                <button
+                  type="button"
+                  disabled={pushBannerBusy}
+                  onClick={handleQuickEnablePush}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-[#0d3a57] text-xs font-black shadow-xs transition cursor-pointer whitespace-nowrap"
+                >
+                  <Bell className="w-3.5 h-3.5" />
+                  <span>{pushBannerBusy ? 'กำลังเปิด...' : 'รับแจ้งเตือนอัปเดต'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  dismissLatestRelease();
+                  setShowUpdateBanner(false);
+                }}
+                className="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white transition cursor-pointer"
+                title="ปิดประกาศ"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
         {canAccessTab('pos') && activeTab === 'pos' && (
           <PosCashierView
             state={state}

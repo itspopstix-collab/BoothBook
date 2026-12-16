@@ -12,13 +12,35 @@
  * - 2C2P JWT responses are cryptographically verified with HS256 before trusting payload.
  */
 
+import {
+  hashEndpointKey,
+  sendWebPushNotification,
+  StoredPushSubscription,
+} from './webPush';
+
 interface AssetsBinding {
   fetch(request: Request): Promise<Response>;
+}
+
+interface KVNamespaceLike {
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string): Promise<void>;
+  delete(key: string): Promise<void>;
+  list(options?: { prefix?: string; cursor?: string }): Promise<{
+    keys: { name: string }[];
+    list_complete: boolean;
+    cursor?: string;
+  }>;
 }
 
 export interface Env {
   ASSETS: AssetsBinding;
   PAYMENT_ENC_KEY?: string;
+  PUSH_SUBSCRIPTIONS?: KVNamespaceLike;
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
+  PUSH_ADMIN_KEY?: string;
 }
 
 type PaymentGatewayBrand = 'beam' | 'opn' | 'stripe' | '2c2p';
@@ -647,7 +669,10 @@ export default {
     const url = new URL(request.url);
 
     // Handle CORS preflight for Capacitor native apps & local dev
-    if (url.pathname.startsWith('/api/payment/') && request.method === 'OPTIONS') {
+    if (
+      (url.pathname.startsWith('/api/payment/') || url.pathname.startsWith('/api/push/')) &&
+      request.method === 'OPTIONS'
+    ) {
       const corsOrigin = getAllowedCorsOrigin(request, url);
       if (!corsOrigin) {
         return jsonResponse({ ok: false, error: 'Origin not allowed' }, 403);
@@ -657,11 +682,189 @@ export default {
         headers: {
           'Access-Control-Allow-Origin': corsOrigin,
           'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type',
+          'Access-Control-Allow-Headers': 'Content-Type, X-Push-Admin-Key',
           'Access-Control-Max-Age': '86400',
           Vary: 'Origin',
         },
       });
+    }
+
+    // -----------------------------------------------------------------------
+    // Web Push Notification Endpoints (/api/push/*)
+    // -----------------------------------------------------------------------
+    if (url.pathname === '/api/push/config' && request.method === 'GET') {
+      const corsOrigin = getAllowedCorsOrigin(request, url);
+      const vapidPublicKey = env.VAPID_PUBLIC_KEY?.trim() || null;
+      const configured = Boolean(
+        vapidPublicKey && env.VAPID_PRIVATE_KEY?.trim() && env.PUSH_SUBSCRIPTIONS
+      );
+      return jsonResponse(
+        {
+          ok: true,
+          configured,
+          vapidPublicKey,
+        },
+        200,
+        corsOrigin
+      );
+    }
+
+    if (url.pathname.startsWith('/api/push/') && request.method === 'POST') {
+      const corsOrigin = getAllowedCorsOrigin(request, url);
+      if (!corsOrigin) {
+        return jsonResponse({ ok: false, error: 'Origin not allowed' }, 403);
+      }
+      const clientIp = request.headers.get('CF-Connecting-IP') || 'unknown';
+
+      if (url.pathname === '/api/push/subscribe') {
+        if (!checkRateLimit(`push-sub:${clientIp}`, 20)) {
+          return jsonResponse({ ok: false, error: 'ส่งคำขอถี่เกินไป' }, 429, corsOrigin);
+        }
+        if (!env.PUSH_SUBSCRIPTIONS) {
+          return jsonResponse(
+            {
+              ok: false,
+              error: 'ยังไม่ได้ผูก KV Binding ชื่อ PUSH_SUBSCRIPTIONS บน Cloudflare Worker',
+            },
+            503,
+            corsOrigin
+          );
+        }
+        let body: Record<string, any>;
+        try {
+          body = (await request.json()) as Record<string, any>;
+        } catch {
+          return jsonResponse({ ok: false, error: 'JSON ไม่ถูกต้อง' }, 400, corsOrigin);
+        }
+        const endpoint = typeof body?.endpoint === 'string' ? body.endpoint.trim() : '';
+        const p256dh = typeof body?.keys?.p256dh === 'string' ? body.keys.p256dh.trim() : '';
+        const auth = typeof body?.keys?.auth === 'string' ? body.keys.auth.trim() : '';
+        if (!endpoint.startsWith('https://') || !p256dh || !auth) {
+          return jsonResponse(
+            { ok: false, error: 'ข้อมูล Push Subscription ไม่ครบถ้วน' },
+            400,
+            corsOrigin
+          );
+        }
+        const record: StoredPushSubscription = {
+          endpoint,
+          keys: { p256dh, auth },
+          userAgent: typeof body.userAgent === 'string' ? body.userAgent.slice(0, 180) : undefined,
+          updatedAt: new Date().toISOString(),
+        };
+        const kvKey = await hashEndpointKey(endpoint);
+        await env.PUSH_SUBSCRIPTIONS.put(kvKey, JSON.stringify(record));
+        return jsonResponse({ ok: true }, 200, corsOrigin);
+      }
+
+      if (url.pathname === '/api/push/unsubscribe') {
+        if (!env.PUSH_SUBSCRIPTIONS) {
+          return jsonResponse({ ok: true }, 200, corsOrigin);
+        }
+        let body: Record<string, any>;
+        try {
+          body = (await request.json()) as Record<string, any>;
+        } catch {
+          return jsonResponse({ ok: false, error: 'JSON ไม่ถูกต้อง' }, 400, corsOrigin);
+        }
+        const endpoint = typeof body?.endpoint === 'string' ? body.endpoint.trim() : '';
+        if (endpoint) {
+          const kvKey = await hashEndpointKey(endpoint);
+          await env.PUSH_SUBSCRIPTIONS.delete(kvKey);
+        }
+        return jsonResponse({ ok: true }, 200, corsOrigin);
+      }
+
+      if (url.pathname === '/api/push/broadcast') {
+        if (!checkRateLimit(`push-bcast:${clientIp}`, 5)) {
+          return jsonResponse({ ok: false, error: 'ส่งประกาศถี่เกินไป รอสักครู่' }, 429, corsOrigin);
+        }
+        const expectedAdminKey = env.PUSH_ADMIN_KEY?.trim() || '';
+        const providedAdminKey = (request.headers.get('X-Push-Admin-Key') || '').trim();
+        if (!expectedAdminKey || !providedAdminKey || providedAdminKey !== expectedAdminKey) {
+          return jsonResponse(
+            { ok: false, error: 'รหัส Admin Key ไม่ถูกต้อง หรือยังไม่ได้ตั้งค่า PUSH_ADMIN_KEY' },
+            401,
+            corsOrigin
+          );
+        }
+        const vapidPublicKey = env.VAPID_PUBLIC_KEY?.trim();
+        const vapidPrivateKey = env.VAPID_PRIVATE_KEY?.trim();
+        if (!env.PUSH_SUBSCRIPTIONS || !vapidPublicKey || !vapidPrivateKey) {
+          return jsonResponse(
+            {
+              ok: false,
+              error:
+                'ยังตั้งค่า Push ไม่ครบ (ต้องมี PUSH_SUBSCRIPTIONS KV + VAPID_PUBLIC_KEY + VAPID_PRIVATE_KEY)',
+            },
+            503,
+            corsOrigin
+          );
+        }
+        let body: Record<string, any>;
+        try {
+          body = (await request.json()) as Record<string, any>;
+        } catch {
+          return jsonResponse({ ok: false, error: 'JSON ไม่ถูกต้อง' }, 400, corsOrigin);
+        }
+        const title =
+          typeof body.title === 'string' && body.title.trim()
+            ? body.title.trim().slice(0, 120)
+            : '🎉 BoothBook อัปเดตเวอร์ชันใหม่แล้ว!';
+        const messageBody =
+          typeof body.body === 'string' && body.body.trim()
+            ? body.body.trim().slice(0, 300)
+            : 'เปิดแอปเพื่อดูรายละเอียดเพิ่มเติม';
+        const targetUrl =
+          typeof body.url === 'string' && body.url.startsWith('/') ? body.url : '/';
+
+        // List all stored subscriptions from KV
+        const allKeys: string[] = [];
+        let cursor: string | undefined;
+        do {
+          const listRes = await env.PUSH_SUBSCRIPTIONS.list({ prefix: 'sub:', cursor });
+          for (const k of listRes.keys) allKeys.push(k.name);
+          cursor = listRes.list_complete ? undefined : listRes.cursor;
+        } while (cursor);
+
+        let sent = 0;
+        let failed = 0;
+        let pruned = 0;
+        const subject = env.VAPID_SUBJECT?.trim() || 'mailto:admin@boothbook.app';
+
+        for (const kvKey of allKeys) {
+          const raw = await env.PUSH_SUBSCRIPTIONS.get(kvKey);
+          if (!raw) continue;
+          try {
+            const sub = JSON.parse(raw) as StoredPushSubscription;
+            const res = await sendWebPushNotification(
+              sub,
+              { title, body: messageBody, url: targetUrl },
+              vapidPublicKey,
+              vapidPrivateKey,
+              subject
+            );
+            if (res.ok) {
+              sent += 1;
+            } else if (res.expired) {
+              pruned += 1;
+              await env.PUSH_SUBSCRIPTIONS.delete(kvKey);
+            } else {
+              failed += 1;
+            }
+          } catch {
+            failed += 1;
+          }
+        }
+
+        return jsonResponse(
+          { ok: true, total: allKeys.length, sent, failed, pruned },
+          200,
+          corsOrigin
+        );
+      }
+
+      return jsonResponse({ ok: false, error: 'ไม่พบ Push API endpoint ที่ระบุ' }, 404, corsOrigin);
     }
 
     // Health check for Payment Vault encryption readiness
