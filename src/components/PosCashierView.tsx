@@ -74,6 +74,7 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
   const [shiftModalMode, setShiftModalMode] = useState<'open' | 'close' | 'history' | null>(null);
   const [shiftDateTimeInput, setShiftDateTimeInput] = useState<string>('');
   const [shiftNoteInput, setShiftNoteInput] = useState<string>('');
+  const [shiftTargetEventId, setShiftTargetEventId] = useState<string>('');
   const [payMethod, setPayMethod] = useState<'cash' | 'qr' | 'edc'>('qr');
   const [cashReceived, setCashReceived] = useState<number>(0);
   const [qrImageUrl, setQrImageUrl] = useState<string>('');
@@ -215,11 +216,33 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
     [state.events]
   );
 
-  const activeEvent = useMemo(() => {
+  const resolveEventForDateTime = (now: Date) => {
+    // 1. ถ้ามีบูธที่กำลังเปิดกะอยู่ ให้ใช้บูธนั้นเป็นหลัก
+    const openShiftEvent = unlockedEvents.find((ev) =>
+      (ev.shifts || []).some((s) => s.status === 'open')
+    );
+    if (openShiftEvent) return openShiftEvent;
+
+    // 2. ถ้าไม่ได้เปิดกะ อ่านวันที่ ณ ตอนนั้น แล้วหาบูธที่ช่วงวันที่ครอบคลุมวันนี้
+    const todayStr = getLocalDateString(now);
+    const matchingToday = unlockedEvents.filter((ev) => {
+      const start = ev.startDate || '';
+      const end = ev.endDate || start;
+      return Boolean(start) && todayStr >= start && todayStr <= end;
+    });
+    if (matchingToday.length > 0) {
+      return matchingToday.find((e) => e.status === 'active') || matchingToday[0];
+    }
+
+    // 3. Fallback: บูธที่เปิดอยู่ล่าสุด
     return (
       unlockedEvents.find((e) => e.status === 'active') ||
-      unlockedEvents[0] || { id: '', name: 'ไม่มีบูธที่เปิดขายอยู่', posSales: [] }
+      unlockedEvents[0] || { id: '', name: 'ไม่มีบูธที่เปิดขายอยู่', location: '', posSales: [] }
     );
+  };
+
+  const activeEvent = useMemo(() => {
+    return resolveEventForDateTime(new Date());
   }, [unlockedEvents]);
 
   const categoriesTable = useMemo(
@@ -525,14 +548,15 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
     presetOrderBatchId?: string
   ) => {
     if (cart.length === 0 || isSubmitting) return;
-    if (!activeEvent.id) {
+    const now = new Date();
+    const targetEvent = resolveEventForDateTime(now);
+    if (!targetEvent.id) {
       alert('ยังไม่มีบูธที่เปิดขายอยู่ (หรือบูธทั้งหมดถูกล็อคแล้ว) กรุณาสร้างหรือปลดล็อคบูธในแท็บ "ออกบูธ & P&L" ก่อนครับ');
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const now = new Date();
       const dateStr = getLocalDateString(now);
       const timeStr = now.toLocaleTimeString('en-GB');
       const orderBatchId = presetOrderBatchId || generateOrderBatchId();
@@ -551,7 +575,7 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
         for (let q = 0; q < item.qty; q++) {
           const alloc = unitDiscounts[unitIdx++];
           const saleRow: PosSaleRow = {
-            id: `pos-${activeEvent.id}-${deviceTag}-${Date.now()}-${seq++}`,
+            id: `pos-${targetEvent.id}-${deviceTag}-${Date.now()}-${seq++}`,
             orderId: orderBatchId,
             date: dateStr,
             time: timeStr,
@@ -565,12 +589,12 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
             promotion: alloc?.promotionLabel || undefined,
             amount: alloc ? alloc.netAmount : item.unitPrice,
             discountAmount: alloc ? alloc.discountAmount : 0,
-            eventName: activeEvent.name || undefined,
+            eventName: targetEvent.name || undefined,
             deductedPackagingIds: activeDeductedPkgIds,
           };
 
-          onRecordSale(saleRow, activeEvent.id);
-          const res = await queuePosSaleAndSync(saleRow, activeEvent.id, state.settings);
+          onRecordSale(saleRow, targetEvent.id);
+          const res = await queuePosSaleAndSync(saleRow, targetEvent.id, state.settings);
           if (!res.syncedNow) allSynced = false;
           latestPending = res.pendingCount;
         }
@@ -794,11 +818,13 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
   const handleOpenShiftModal = (mode: 'open' | 'close' | 'history') => {
     setShiftDateTimeInput(getNowLocalDateTimeInput());
     setShiftNoteInput('');
+    setShiftTargetEventId(activeEvent.id || unlockedEvents[0]?.id || '');
     setShiftModalMode(mode);
   };
 
   const handleConfirmOpenShift = () => {
-    if (!activeEvent.id || !onUpdateState) return;
+    const chosenEventId = shiftTargetEventId || activeEvent.id;
+    if (!chosenEventId || !onUpdateState) return;
     const openedAt = shiftDateTimeInput || getNowLocalDateTimeInput();
     const newShift: PosShiftRecord = {
       id: `shift-${Date.now()}`,
@@ -808,12 +834,22 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
     };
     onUpdateState((prev) => ({
       ...prev,
-      events: prev.events.map((ev) =>
-        ev.id === activeEvent.id
-          ? { ...ev, shifts: [...(ev.shifts || []), newShift] }
-          : ev
-      ),
+      events: prev.events.map((ev) => {
+        // ปิดกะที่อาจค้างอยู่ของบูธอื่นโดยอัตโนมัติ เพื่อให้เปิดกะทีละ 1 บูธชัดเจน
+        const closedOthers = (ev.shifts || []).map((s) =>
+          s.status === 'open' ? { ...s, status: 'closed' as const, closedAt: openedAt } : s
+        );
+        if (ev.id === chosenEventId) {
+          return {
+            ...ev,
+            status: 'active' as const,
+            shifts: [...closedOthers, newShift],
+          };
+        }
+        return closedOthers.length > 0 ? { ...ev, shifts: closedOthers } : ev;
+      }),
     }));
+    onSelectActiveEvent?.(chosenEventId);
     setShiftModalMode(null);
   };
 
@@ -858,19 +894,11 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
                 <MapPin className="w-3.5 h-3.5 text-[#118cd1]" />
                 ออกบูธที่:
               </span>
-              {unlockedEvents.length > 0 ? (
-                <select
-                  value={activeEvent.id}
-                  onChange={(e) => onSelectActiveEvent?.(e.target.value)}
-                  className="max-w-full min-w-0 bg-[#fef9ec] border border-[#eae3cf] hover:border-[#118cd1] rounded-lg px-2.5 py-1 text-xs font-extrabold text-[#118cd1] focus:outline-none focus:border-[#118cd1] cursor-pointer truncate"
-                >
-                  {unlockedEvents.map((ev) => (
-                    <option key={ev.id} value={ev.id}>
-                      {ev.name}
-                      {ev.location ? ` (${ev.location})` : ''}
-                    </option>
-                  ))}
-                </select>
+              {unlockedEvents.length > 0 && activeEvent.id ? (
+                <span className="max-w-full min-w-0 inline-flex items-center bg-[#fef9ec] border border-[#eae3cf] rounded-lg px-2.5 py-1 text-xs font-extrabold text-[#118cd1] truncate">
+                  {activeEvent.name}
+                  {activeEvent.location ? ` (${activeEvent.location})` : ''}
+                </span>
               ) : (
                 <span className="font-bold text-amber-600">
                   ไม่มีบูธที่เปิดขาย (ทุกบูธถูกล็อคหรือยังไม่ได้สร้าง)
@@ -1910,6 +1938,26 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
                 )}
 
                 <div className="space-y-3">
+                  {shiftModalMode === 'open' && (
+                    <div>
+                      <label className="block text-xs font-bold text-[#6b8799] mb-1">
+                        บูธ / Event ที่เปิดขาย *
+                      </label>
+                      <select
+                        value={shiftTargetEventId}
+                        onChange={(e) => setShiftTargetEventId(e.target.value)}
+                        className="w-full bg-white border border-[#eae3cf] rounded-xl px-3 py-2 text-sm font-bold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
+                      >
+                        {unlockedEvents.map((ev) => (
+                          <option key={ev.id} value={ev.id}>
+                            {ev.name}
+                            {ev.location ? ` (${ev.location})` : ''} · {ev.startDate}
+                            {ev.endDate && ev.endDate !== ev.startDate ? ` - ${ev.endDate}` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                   <div>
                     <label className="block text-xs font-bold text-[#6b8799] mb-1">
                       {shiftModalMode === 'open' ? 'วัน-เวลาเปิดกะ' : 'วัน-เวลาปิดกะ'}
