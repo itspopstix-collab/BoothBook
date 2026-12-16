@@ -12,7 +12,7 @@ import {
   SavedColorPattern,
 } from '../types';
 import { fetchAllPosSalesFromCloud } from '../services/posSync';
-import { PushNotificationCard } from './PushNotificationCard';
+// import { PushNotificationCard } from './PushNotificationCard';
 import {
   GATEWAY_BRAND_LABELS,
   encryptPaymentSecretViaWorker,
@@ -2406,7 +2406,7 @@ export const SettingsView: React.FC<Props> = ({
 
       {settingsSubTab === 'general' && (
         <>
-      <PushNotificationCard />
+      {/* <PushNotificationCard /> */}
       {/* แบนเนอร์แพ็กเกจปัจจุบัน (แสดงแยก 2 แบบ: ยังไม่ได้ซื้อ vs เลือกแพ็กเกจแล้ว) */}
       {!purchasedPackage ? (
         <div className="bg-gradient-to-r from-[#0d3a57] via-[#11649c] to-[#118cd1] rounded-2xl p-5 sm:p-6 shadow-md text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">

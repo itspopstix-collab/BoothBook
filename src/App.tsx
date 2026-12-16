@@ -33,17 +33,17 @@ import {
   hydratePendingOrdersFromNative,
   isOnline as checkOnline,
 } from './services/offlineSync';
-import {
-  dismissLatestRelease,
-  getPushClientStatus,
-  isLatestReleaseDismissed,
-  LATEST_RELEASE_BODY,
-  LATEST_RELEASE_TITLE,
-  subscribeToPushNotifications,
-} from './services/pushNotifications';
+// Push Notification & Update Banner disabled for now (uncomment to re-enable)
+// import {
+//   dismissLatestRelease,
+//   getPushClientStatus,
+//   isLatestReleaseDismissed,
+//   LATEST_RELEASE_BODY,
+//   LATEST_RELEASE_TITLE,
+//   subscribeToPushNotifications,
+// } from './services/pushNotifications';
 import {
   BarChart3,
-  Bell,
   Package,
   IceCream,
   Tags,
@@ -96,6 +96,7 @@ export const App: React.FC<{
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [online, setOnline] = useState<boolean>(() => checkOnline());
   const [pendingSyncCount, setPendingSyncCount] = useState<number>(() => getPendingOrdersCount());
+  /* Push Notification & Update Banner disabled for now
   const [showUpdateBanner, setShowUpdateBanner] = useState<boolean>(() => !isLatestReleaseDismissed());
   const [pushBannerSubscribed, setPushBannerSubscribed] = useState<boolean>(false);
   const [pushBannerBusy, setPushBannerBusy] = useState<boolean>(false);
@@ -121,6 +122,7 @@ export const App: React.FC<{
       setPushBannerBusy(false);
     }
   };
+  */
   const [syncStatus, setSyncStatus] = useState<SyncStatusInfo>({
     diskSaved: true,
     cloudSynced: true,
@@ -643,6 +645,7 @@ export const App: React.FC<{
 
         {/* Main Content Area */}
         <main className="flex-1 py-4 px-2 sm:px-4">
+        {/* Push Notification & Update Banner disabled for now
         {showUpdateBanner && (
           <div className="max-w-7xl mx-auto mb-4 px-3.5 py-3 rounded-2xl bg-gradient-to-r from-[#0d3a57] to-[#118cd1] text-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="min-w-0 space-y-0.5">
@@ -680,6 +683,7 @@ export const App: React.FC<{
             </div>
           </div>
         )}
+        */}
         {canAccessTab('pos') && activeTab === 'pos' && (
           <PosCashierView
             state={state}
