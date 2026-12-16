@@ -60,6 +60,20 @@ interface CartItem {
   category2?: string;
 }
 
+function getLocalDateString(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function addDaysToYmd(ymd: string, days: number): string {
+  const parts = ymd.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return ymd;
+  const dt = new Date(parts[0], parts[1] - 1, parts[2] + days);
+  return getLocalDateString(dt);
+}
+
 export const PosCashierView: React.FC<PosCashierViewProps> = ({
   state,
   onUpdateState,
@@ -215,16 +229,6 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
     () => (state.events || []).filter((e) => !e.isLocked),
     [state.events]
   );
-
-  const addDaysToYmd = (ymd: string, days: number): string => {
-    const parts = ymd.split('-').map(Number);
-    if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return ymd;
-    const dt = new Date(parts[0], parts[1] - 1, parts[2] + days);
-    const yyyy = dt.getFullYear();
-    const mm = String(dt.getMonth() + 1).padStart(2, '0');
-    const dd = String(dt.getDate()).padStart(2, '0');
-    return `${yyyy}-${mm}-${dd}`;
-  };
 
   const isEventInShiftWindow = (
     ev: { startDate?: string; endDate?: string },
@@ -525,13 +529,6 @@ export const PosCashierView: React.FC<PosCashierViewProps> = ({
         .map((c) => (c.id === cartItemId ? { ...c, qty: c.qty + delta } : c))
         .filter((c) => c.qty > 0)
     );
-  };
-
-  const getLocalDateString = (d: Date) => {
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
   };
 
   const getOrCreateDeviceTag = () => {
