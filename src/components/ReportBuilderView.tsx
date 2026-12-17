@@ -916,33 +916,6 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
             </div>
           </div>
 
-          {/* KPI Summary Cards */}
-          {metricFields.length > 0 && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-              {metricFields.map((m, idx) => {
-                const def = fieldById.get(m.field);
-                const key = `${m.field}:${m.agg}`;
-                const totalVal = result.totals[key] ?? 0;
-                return (
-                  <div
-                    key={key}
-                    className="bg-white rounded-2xl p-3.5 shadow-sm border border-[#eae3cf] space-y-1"
-                  >
-                    <div className="text-[11px] font-bold text-[#6b8799] truncate">
-                      {def?.label || m.field} ({AGG_LABELS[m.agg]})
-                    </div>
-                    <div
-                      className="text-lg sm:text-xl font-black truncate"
-                      style={{ color: SERIES_COLORS[idx % SERIES_COLORS.length] }}
-                    >
-                      {formatMetricValue(totalVal, def?.format)}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
           {/* Chart Visualization */}
           {chartType !== 'table' && primaryMetric && chartRows.length > 0 && (
             <div className="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-[#eae3cf] space-y-3">
