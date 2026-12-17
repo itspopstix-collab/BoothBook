@@ -10,9 +10,7 @@ import {
   exportReportToCsv,
   getDatasetMeta,
   REPORT_DATASETS,
-  REPORT_TEMPLATES,
   ReportFieldDef,
-  ReportTemplatePreset,
   runCustomReport,
 } from '../services/reportEngine';
 import { formatBaht } from '../services/storage';
@@ -27,7 +25,6 @@ import {
   X,
   Plus,
   Filter,
-  Sparkles,
   FileSpreadsheet,
   ArrowUpDown,
 } from 'lucide-react';
@@ -107,15 +104,6 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
     );
     setSortCol('');
     setReportName(`รายงาน${meta.label}`);
-  };
-
-  const handleApplyTemplate = (tpl: ReportTemplatePreset) => {
-    setDataset(tpl.dataset);
-    setGroupByField(tpl.groupByField);
-    setMetricFields(tpl.metricFields.map((m) => ({ ...m })));
-    setChartType(tpl.chartType);
-    setReportName(tpl.name);
-    setSortCol('');
   };
 
   const handleLoadSaved = (saved: SavedReportConfig) => {
@@ -338,31 +326,9 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
           </div>
         </div>
 
-        {/* Quick Templates Strip */}
-        <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pt-1">
-          <span className="inline-flex items-center gap-1 text-[11px] font-black text-[#6b8799] shrink-0 mr-1">
-            <Sparkles className="w-3.5 h-3.5 text-[#118cd1]" />
-            รายงานแนะนำ:
-          </span>
-          {REPORT_TEMPLATES.map((tpl) => (
-            <button
-              key={tpl.id}
-              type="button"
-              onClick={() => handleApplyTemplate(tpl)}
-              className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                reportName === tpl.name && dataset === tpl.dataset
-                  ? 'bg-[#118cd1] text-white border-[#118cd1]'
-                  : 'bg-[#fef9ec]/70 text-[#0d3a57] border-[#eae3cf] hover:border-[#118cd1]'
-              }`}
-            >
-              {tpl.name}
-            </button>
-          ))}
-        </div>
-
         {/* Saved Reports Strip */}
         {savedReports.length > 0 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pt-1 border-t border-[#eae3cf]/60">
+          <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pt-2 border-t border-[#eae3cf]/60">
             <span className="text-[11px] font-black text-[#6b8799] shrink-0 mr-1">
               ที่บันทึกไว้ ({savedReports.length}):
             </span>
@@ -396,25 +362,22 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* LEFT: Fields Palette + Filters */}
         <div className="lg:col-span-3 space-y-4">
-          {/* Dataset Selector */}
-          <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#eae3cf] space-y-2.5">
-            <div className="text-xs font-black text-[#0d3a57]">1. แหล่งข้อมูล (Report Type)</div>
-            <div className="grid grid-cols-2 lg:grid-cols-1 gap-1.5">
+          {/* Dataset Selector (Dropdown) */}
+          <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#eae3cf] space-y-2">
+            <label className="block text-xs font-black text-[#0d3a57]">
+              1. แหล่งข้อมูล (Report Type)
+            </label>
+            <select
+              value={dataset}
+              onChange={(e) => handleChangeDataset(e.target.value as ReportDatasetType)}
+              className="w-full bg-[#fef9ec]/60 border border-[#eae3cf] hover:border-[#118cd1] focus:border-[#118cd1] focus:outline-none rounded-xl px-3 py-2 text-xs font-extrabold text-[#0d3a57] cursor-pointer"
+            >
               {REPORT_DATASETS.map((ds) => (
-                <button
-                  key={ds.id}
-                  type="button"
-                  onClick={() => handleChangeDataset(ds.id)}
-                  className={`text-left px-3 py-2 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
-                    dataset === ds.id
-                      ? 'bg-[#118cd1] text-white border-[#118cd1] shadow-2xs'
-                      : 'bg-[#fef9ec]/60 text-[#0d3a57] border-[#eae3cf] hover:border-[#118cd1]/50'
-                  }`}
-                >
+                <option key={ds.id} value={ds.id}>
                   {ds.label}
-                </button>
+                </option>
               ))}
-            </div>
+            </select>
           </div>
 
           {/* Draggable Fields Palette */}
