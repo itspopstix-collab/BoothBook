@@ -765,60 +765,8 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
 
         {/* RIGHT: Active Axes Summary + Chart + Matrix Table */}
         <div className="lg:col-span-9 space-y-4">
-          {/* Active Axes Bar + Chart Switcher */}
-          <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#eae3cf] space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div className="px-3 py-2 rounded-xl bg-[#fef9ec]/60 border border-[#eae3cf] flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-black text-[#118cd1] mr-1">แกน X (Row):</span>
-                {groupByRows.length === 0 ? (
-                  <span className="text-xs text-[#6b8799]">รวมทั้งหมด</span>
-                ) : (
-                  groupByRows.map((id, idx) => (
-                    <span
-                      key={id}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#118cd1] text-white text-[11px] font-bold"
-                    >
-                      <span>
-                        {idx + 1}. {fieldById.get(id)?.label || id}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveRowGroup(id)}
-                        className="hover:bg-black/20 rounded p-0.5 cursor-pointer"
-                      >
-                        <X className="w-2.5 h-2.5" />
-                      </button>
-                    </span>
-                  ))
-                )}
-              </div>
-
-              <div className="px-3 py-2 rounded-xl bg-[#fef9ec]/60 border border-[#eae3cf] flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-black text-violet-700 mr-1">แกน Y (Column):</span>
-                {groupByColumns.length === 0 ? (
-                  <span className="text-xs text-[#6b8799]">ไม่ได้แยกคอลัมน์</span>
-                ) : (
-                  groupByColumns.map((id, idx) => (
-                    <span
-                      key={id}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-violet-600 text-white text-[11px] font-bold"
-                    >
-                      <span>
-                        {idx + 1}. {fieldById.get(id)?.label || id}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveColGroup(id)}
-                        className="hover:bg-black/20 rounded p-0.5 cursor-pointer"
-                      >
-                        <X className="w-2.5 h-2.5" />
-                      </button>
-                    </span>
-                  ))
-                )}
-              </div>
-            </div>
-
+          {/* Chart Switcher Bar */}
+          <div className="bg-white rounded-2xl p-3.5 shadow-sm border border-[#eae3cf]">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="inline-flex p-1 rounded-xl bg-[#fef9ec] border border-[#eae3cf] gap-1">
                 <button
