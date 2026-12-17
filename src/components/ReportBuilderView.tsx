@@ -179,6 +179,9 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
   const [filterDateTo, setFilterDateTo] = useState<string>('');
   const [filterPayment, setFilterPayment] = useState<string>('');
 
+  // Left panel tab: Outline (Row/Col/Metrics) vs Filters
+  const [sidebarTab, setSidebarTab] = useState<'outline' | 'filters'>('outline');
+
   // Drag reorder state within Row / Column chips
   const [dragChip, setDragChip] = useState<{ zone: 'row' | 'col'; index: number } | null>(null);
 
@@ -459,6 +462,13 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
     return spans;
   }, [sortedRows, rowGroupLabels.length]);
 
+  const activeFilterCount = [
+    filterEventId,
+    filterDateFrom,
+    filterDateTo,
+    dataset === 'pos_sales' ? filterPayment : '',
+  ].filter(Boolean).length;
+
   return (
     <div className="max-w-7xl mx-auto space-y-4">
       {/* Header Bar */}
@@ -542,7 +552,7 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
           {/* 1. Report Type Dropdown */}
           <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#eae3cf] space-y-2">
             <label className="block text-xs font-black text-[#0d3a57]">
-              1. แหล่งข้อมูล (Report Type)
+              แหล่งข้อมูล (Report Type)
             </label>
             <select
               value={dataset}
@@ -557,178 +567,222 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
             </select>
           </div>
 
-          {/* 2. Group By Row (X-axis, up to 3 levels) */}
-          <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#eae3cf] space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-[#118cd1]">
-                2. Group by Row (แกน X)
-              </span>
-              <span className="text-[10px] font-black text-[#6b8799]">
-                {groupByRows.length}/{MAX_GROUP_LEVELS} ชั้น
-              </span>
-            </div>
-
-            <SearchableFieldDropdown
-              placeholder={
-                groupByRows.length >= MAX_GROUP_LEVELS
-                  ? 'ครบสูงสุด 3 ชั้นแล้ว'
-                  : 'ค้นหาและเลือกฟิลด์แกน X...'
-              }
-              options={dimensionFields}
-              selectedIds={groupByRows}
-              disabledIds={groupByColumns}
-              disabled={groupByRows.length >= MAX_GROUP_LEVELS}
-              accentColor="blue"
-              onSelect={handleAddRowGroup}
-            />
-
-            {groupByRows.length > 0 && (
-              <div className="space-y-1.5 pt-0.5">
-                {groupByRows.map((fieldId, idx) => (
-                  <div
-                    key={fieldId}
-                    draggable
-                    onDragStart={() => setDragChip({ zone: 'row', index: idx })}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={() => handleReorderChip('row', idx)}
-                    onDragEnd={() => setDragChip(null)}
-                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-sky-50 border border-[#118cd1]/40 text-xs font-bold text-[#0d3a57] cursor-grab active:cursor-grabbing"
-                  >
-                    <span className="flex items-center gap-1.5 min-w-0">
-                      <GripVertical className="w-3.5 h-3.5 text-[#118cd1]/60 shrink-0" />
-                      <span className="text-[10px] font-black text-[#118cd1] shrink-0">
-                        ชั้น {idx + 1}
-                      </span>
-                      <span className="truncate">{fieldById.get(fieldId)?.label || fieldId}</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveRowGroup(fieldId)}
-                      className="p-0.5 rounded hover:bg-rose-100 hover:text-rose-600 text-[#6b8799] cursor-pointer shrink-0"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
+          {/* 2-Tab Switcher: Outline vs Filters (Salesforce style) */}
+          <div className="grid grid-cols-2 p-1 rounded-2xl bg-white border border-[#eae3cf] shadow-sm gap-1">
+            <button
+              type="button"
+              onClick={() => setSidebarTab('outline')}
+              className={`py-2 px-3 rounded-xl text-xs font-black transition cursor-pointer ${
+                sidebarTab === 'outline'
+                  ? 'bg-[#118cd1] text-white shadow-2xs'
+                  : 'text-[#6b8799] hover:text-[#0d3a57] hover:bg-[#fef9ec]/60'
+              }`}
+            >
+              โครงสร้าง (Outline)
+            </button>
+            <button
+              type="button"
+              onClick={() => setSidebarTab('filters')}
+              className={`py-2 px-3 rounded-xl text-xs font-black transition cursor-pointer inline-flex items-center justify-center gap-1.5 ${
+                sidebarTab === 'filters'
+                  ? 'bg-[#118cd1] text-white shadow-2xs'
+                  : 'text-[#6b8799] hover:text-[#0d3a57] hover:bg-[#fef9ec]/60'
+              }`}
+            >
+              <Filter className="w-3.5 h-3.5" />
+              <span>ตัวกรอง</span>
+              {activeFilterCount > 0 && (
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none ${
+                    sidebarTab === 'filters'
+                      ? 'bg-white/25 text-white'
+                      : 'bg-[#118cd1] text-white'
+                  }`}
+                >
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
           </div>
 
-          {/* 3. Group By Column (Y-axis / Pivot, up to 3 levels) */}
-          <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#eae3cf] space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-violet-700">
-                3. Group by Column (แกน Y)
-              </span>
-              <span className="text-[10px] font-black text-[#6b8799]">
-                {groupByColumns.length}/{MAX_GROUP_LEVELS} ชั้น
-              </span>
-            </div>
+          {sidebarTab === 'outline' ? (
+            <>
+              {/* Group By Row (X-axis, up to 3 levels) */}
+              <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#eae3cf] space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black text-[#118cd1]">
+                    Group by Row (แกน X)
+                  </span>
+                  <span className="text-[10px] font-black text-[#6b8799]">
+                    {groupByRows.length}/{MAX_GROUP_LEVELS} ชั้น
+                  </span>
+                </div>
 
-            <SearchableFieldDropdown
-              placeholder={
-                groupByColumns.length >= MAX_GROUP_LEVELS
-                  ? 'ครบสูงสุด 3 ชั้นแล้ว'
-                  : 'ค้นหาฟิลด์แยกคอลัมน์ (ไม่บังคับ)...'
-              }
-              options={dimensionFields}
-              selectedIds={groupByColumns}
-              disabledIds={groupByRows}
-              disabled={groupByColumns.length >= MAX_GROUP_LEVELS}
-              accentColor="violet"
-              onSelect={handleAddColGroup}
-            />
+                <SearchableFieldDropdown
+                  placeholder={
+                    groupByRows.length >= MAX_GROUP_LEVELS
+                      ? 'ครบสูงสุด 3 ชั้นแล้ว'
+                      : 'ค้นหาและเลือกฟิลด์แกน X...'
+                  }
+                  options={dimensionFields}
+                  selectedIds={groupByRows}
+                  disabledIds={groupByColumns}
+                  disabled={groupByRows.length >= MAX_GROUP_LEVELS}
+                  accentColor="blue"
+                  onSelect={handleAddRowGroup}
+                />
 
-            {groupByColumns.length > 0 && (
-              <div className="space-y-1.5 pt-0.5">
-                {groupByColumns.map((fieldId, idx) => (
-                  <div
-                    key={fieldId}
-                    draggable
-                    onDragStart={() => setDragChip({ zone: 'col', index: idx })}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={() => handleReorderChip('col', idx)}
-                    onDragEnd={() => setDragChip(null)}
-                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-violet-50 border border-violet-300 text-xs font-bold text-violet-950 cursor-grab active:cursor-grabbing"
-                  >
-                    <span className="flex items-center gap-1.5 min-w-0">
-                      <GripVertical className="w-3.5 h-3.5 text-violet-400 shrink-0" />
-                      <span className="text-[10px] font-black text-violet-700 shrink-0">
-                        ชั้น {idx + 1}
-                      </span>
-                      <span className="truncate">{fieldById.get(fieldId)?.label || fieldId}</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveColGroup(fieldId)}
-                      className="p-0.5 rounded hover:bg-rose-100 hover:text-rose-600 text-violet-500 cursor-pointer shrink-0"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* 4. Metrics / Values */}
-          <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#eae3cf] space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-emerald-700">
-                4. ตัวเลขที่แสดง (Metrics)
-              </span>
-              <span className="text-[10px] font-bold text-[#6b8799]">แตะเพื่อสลับสูตร</span>
-            </div>
-
-            <SearchableFieldDropdown
-              placeholder="ค้นหาและเพิ่มตัวเลข..."
-              options={metricDefs}
-              selectedIds={metricFields.map((m) => m.field)}
-              accentColor="emerald"
-              onSelect={handleAddMetric}
-            />
-
-            {metricFields.length > 0 && (
-              <div className="space-y-1.5 pt-0.5">
-                {metricFields.map((m, idx) => {
-                  const def = fieldById.get(m.field);
-                  return (
-                    <div
-                      key={m.field}
-                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-white text-xs font-extrabold shadow-2xs"
-                      style={{ backgroundColor: SERIES_COLORS[idx % SERIES_COLORS.length] }}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => handleCycleAgg(m.field)}
-                        title="คลิกเพื่อสลับสูตร (รวม / เฉลี่ย / นับ / สูงสุด)"
-                        className="truncate text-left cursor-pointer hover:underline"
+                {groupByRows.length > 0 && (
+                  <div className="space-y-1.5 pt-0.5">
+                    {groupByRows.map((fieldId, idx) => (
+                      <div
+                        key={fieldId}
+                        draggable
+                        onDragStart={() => setDragChip({ zone: 'row', index: idx })}
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={() => handleReorderChip('row', idx)}
+                        onDragEnd={() => setDragChip(null)}
+                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-sky-50 border border-[#118cd1]/40 text-xs font-bold text-[#0d3a57] cursor-grab active:cursor-grabbing"
                       >
-                        {def?.label || m.field} ({AGG_LABELS[m.agg]})
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveMetric(m.field)}
-                        className="p-0.5 rounded hover:bg-black/20 cursor-pointer shrink-0"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  );
-                })}
+                        <span className="flex items-center gap-1.5 min-w-0">
+                          <GripVertical className="w-3.5 h-3.5 text-[#118cd1]/60 shrink-0" />
+                          <span className="text-[10px] font-black text-[#118cd1] shrink-0">
+                            ชั้น {idx + 1}
+                          </span>
+                          <span className="truncate">
+                            {fieldById.get(fieldId)?.label || fieldId}
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveRowGroup(fieldId)}
+                          className="p-0.5 rounded hover:bg-rose-100 hover:text-rose-600 text-[#6b8799] cursor-pointer shrink-0"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-            )}
-          </div>
 
-          {/* 5. Filters */}
-          {dataset !== 'inventory' && (
-            <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#eae3cf] space-y-2.5">
+              {/* Group By Column (Y-axis / Pivot, up to 3 levels) */}
+              <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#eae3cf] space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black text-violet-700">
+                    Group by Column (แกน Y)
+                  </span>
+                  <span className="text-[10px] font-black text-[#6b8799]">
+                    {groupByColumns.length}/{MAX_GROUP_LEVELS} ชั้น
+                  </span>
+                </div>
+
+                <SearchableFieldDropdown
+                  placeholder={
+                    groupByColumns.length >= MAX_GROUP_LEVELS
+                      ? 'ครบสูงสุด 3 ชั้นแล้ว'
+                      : 'ค้นหาฟิลด์แยกคอลัมน์ (ไม่บังคับ)...'
+                  }
+                  options={dimensionFields}
+                  selectedIds={groupByColumns}
+                  disabledIds={groupByRows}
+                  disabled={groupByColumns.length >= MAX_GROUP_LEVELS}
+                  accentColor="violet"
+                  onSelect={handleAddColGroup}
+                />
+
+                {groupByColumns.length > 0 && (
+                  <div className="space-y-1.5 pt-0.5">
+                    {groupByColumns.map((fieldId, idx) => (
+                      <div
+                        key={fieldId}
+                        draggable
+                        onDragStart={() => setDragChip({ zone: 'col', index: idx })}
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={() => handleReorderChip('col', idx)}
+                        onDragEnd={() => setDragChip(null)}
+                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-violet-50 border border-violet-300 text-xs font-bold text-violet-950 cursor-grab active:cursor-grabbing"
+                      >
+                        <span className="flex items-center gap-1.5 min-w-0">
+                          <GripVertical className="w-3.5 h-3.5 text-violet-400 shrink-0" />
+                          <span className="text-[10px] font-black text-violet-700 shrink-0">
+                            ชั้น {idx + 1}
+                          </span>
+                          <span className="truncate">
+                            {fieldById.get(fieldId)?.label || fieldId}
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveColGroup(fieldId)}
+                          className="p-0.5 rounded hover:bg-rose-100 hover:text-rose-600 text-violet-500 cursor-pointer shrink-0"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Metrics / Values */}
+              <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#eae3cf] space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black text-emerald-700">
+                    ตัวเลขที่แสดง (Metrics)
+                  </span>
+                  <span className="text-[10px] font-bold text-[#6b8799]">แตะเพื่อสลับสูตร</span>
+                </div>
+
+                <SearchableFieldDropdown
+                  placeholder="ค้นหาและเพิ่มตัวเลข..."
+                  options={metricDefs}
+                  selectedIds={metricFields.map((m) => m.field)}
+                  accentColor="emerald"
+                  onSelect={handleAddMetric}
+                />
+
+                {metricFields.length > 0 && (
+                  <div className="space-y-1.5 pt-0.5">
+                    {metricFields.map((m, idx) => {
+                      const def = fieldById.get(m.field);
+                      return (
+                        <div
+                          key={m.field}
+                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-white text-xs font-extrabold shadow-2xs"
+                          style={{ backgroundColor: SERIES_COLORS[idx % SERIES_COLORS.length] }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleCycleAgg(m.field)}
+                            title="คลิกเพื่อสลับสูตร (รวม / เฉลี่ย / นับ / สูงสุด)"
+                            className="truncate text-left cursor-pointer hover:underline"
+                          >
+                            {def?.label || m.field} ({AGG_LABELS[m.agg]})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveMetric(m.field)}
+                            className="p-0.5 rounded hover:bg-black/20 cursor-pointer shrink-0"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </>
+          ) : (
+            /* Filters Tab */
+            <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#eae3cf] space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-black text-[#0d3a57] inline-flex items-center gap-1.5">
                   <Filter className="w-3.5 h-3.5 text-[#118cd1]" />
-                  5. ตัวกรอง (Filters)
+                  ตัวกรองข้อมูล (Filters)
                 </span>
-                {(filterEventId || filterDateFrom || filterDateTo || filterPayment) && (
+                {activeFilterCount > 0 && (
                   <button
                     type="button"
                     onClick={() => {
@@ -739,69 +793,77 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
                     }}
                     className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
                   >
-                    ล้างตัวกรอง
+                    ล้างทั้งหมด
                   </button>
                 )}
               </div>
 
-              <div>
-                <label className="block text-[11px] font-bold text-[#6b8799] mb-1">
-                  บูธ / Event
-                </label>
-                <select
-                  value={filterEventId}
-                  onChange={(e) => setFilterEventId(e.target.value)}
-                  className="w-full bg-[#fef9ec]/50 border border-[#eae3cf] rounded-xl px-2.5 py-1.5 text-xs font-bold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
-                >
-                  <option value="">ทุกบูธ ({(state.events || []).length})</option>
-                  {(state.events || []).map((ev) => (
-                    <option key={ev.id} value={ev.id}>
-                      {ev.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[11px] font-bold text-[#6b8799] mb-1">
-                    ตั้งแต่
-                  </label>
-                  <input
-                    type="date"
-                    value={filterDateFrom}
-                    onChange={(e) => setFilterDateFrom(e.target.value)}
-                    className="w-full bg-[#fef9ec]/50 border border-[#eae3cf] rounded-xl px-2 py-1.5 text-[11px] font-bold text-[#0d3a57]"
-                  />
+              {dataset === 'inventory' ? (
+                <div className="py-6 text-center text-xs text-[#6b8799]">
+                  รายงานคลังวัตถุดิบแสดงยอดคงเหลือปัจจุบันทั้งหมด
                 </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-[#6b8799] mb-1">
-                    ถึง
-                  </label>
-                  <input
-                    type="date"
-                    value={filterDateTo}
-                    onChange={(e) => setFilterDateTo(e.target.value)}
-                    className="w-full bg-[#fef9ec]/50 border border-[#eae3cf] rounded-xl px-2 py-1.5 text-[11px] font-bold text-[#0d3a57]"
-                  />
-                </div>
-              </div>
+              ) : (
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#6b8799] mb-1">
+                      บูธ / Event
+                    </label>
+                    <select
+                      value={filterEventId}
+                      onChange={(e) => setFilterEventId(e.target.value)}
+                      className="w-full bg-[#fef9ec]/50 border border-[#eae3cf] rounded-xl px-2.5 py-2 text-xs font-bold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
+                    >
+                      <option value="">ทุกบูธ ({(state.events || []).length})</option>
+                      {(state.events || []).map((ev) => (
+                        <option key={ev.id} value={ev.id}>
+                          {ev.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-              {dataset === 'pos_sales' && (
-                <div>
-                  <label className="block text-[11px] font-bold text-[#6b8799] mb-1">
-                    ช่องทางชำระเงิน
-                  </label>
-                  <select
-                    value={filterPayment}
-                    onChange={(e) => setFilterPayment(e.target.value)}
-                    className="w-full bg-[#fef9ec]/50 border border-[#eae3cf] rounded-xl px-2.5 py-1.5 text-xs font-bold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
-                  >
-                    <option value="">ทุกช่องทาง</option>
-                    <option value="QR">QR</option>
-                    <option value="Cash">Cash (เงินสด)</option>
-                    <option value="EDC">EDC</option>
-                  </select>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] font-bold text-[#6b8799] mb-1">
+                        ตั้งแต่
+                      </label>
+                      <input
+                        type="date"
+                        value={filterDateFrom}
+                        onChange={(e) => setFilterDateFrom(e.target.value)}
+                        className="w-full bg-[#fef9ec]/50 border border-[#eae3cf] rounded-xl px-2 py-2 text-[11px] font-bold text-[#0d3a57]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-[#6b8799] mb-1">
+                        ถึง
+                      </label>
+                      <input
+                        type="date"
+                        value={filterDateTo}
+                        onChange={(e) => setFilterDateTo(e.target.value)}
+                        className="w-full bg-[#fef9ec]/50 border border-[#eae3cf] rounded-xl px-2 py-2 text-[11px] font-bold text-[#0d3a57]"
+                      />
+                    </div>
+                  </div>
+
+                  {dataset === 'pos_sales' && (
+                    <div>
+                      <label className="block text-[11px] font-bold text-[#6b8799] mb-1">
+                        ช่องทางชำระเงิน
+                      </label>
+                      <select
+                        value={filterPayment}
+                        onChange={(e) => setFilterPayment(e.target.value)}
+                        className="w-full bg-[#fef9ec]/50 border border-[#eae3cf] rounded-xl px-2.5 py-2 text-xs font-bold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
+                      >
+                        <option value="">ทุกช่องทาง</option>
+                        <option value="QR">QR</option>
+                        <option value="Cash">Cash (เงินสด)</option>
+                        <option value="EDC">EDC</option>
+                      </select>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
