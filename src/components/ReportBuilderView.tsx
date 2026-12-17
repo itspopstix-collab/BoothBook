@@ -414,6 +414,51 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
       : ['ทั้งหมด'];
   const hasPivot = result.columnGroups.length > 0;
 
+  // คำนวณ Header แบบ Merge (colSpan) สำหรับ Group by Column สูงสุด 3 ชั้น + Metrics
+  const pivotHeaderLevels = useMemo(() => {
+    if (!hasPivot || groupByColumns.length === 0) return [];
+    const mCount = Math.max(1, metricFields.length);
+    return groupByColumns.map((_, lvl) => {
+      const cells: { key: string; label: string; colSpan: number }[] = [];
+      for (const cg of result.columnGroups) {
+        const prefixKey = cg.colParts.slice(0, lvl + 1).join('\u0000');
+        const label = cg.colParts[lvl] || 'ไม่ระบุ';
+        const last = cells[cells.length - 1];
+        if (last && last.key === prefixKey) {
+          last.colSpan += mCount;
+        } else {
+          cells.push({ key: prefixKey, label, colSpan: mCount });
+        }
+      }
+      return cells;
+    });
+  }, [hasPivot, groupByColumns, result.columnGroups, metricFields.length]);
+
+  // คำนวณ Row Merge (rowSpan) สำหรับ Group by Row สูงสุด 3 ชั้น (ค่าซ้ำในชั้นเดียวกันจะถูก Merge)
+  const rowMergeSpans = useMemo(() => {
+    const numCols = rowGroupLabels.length;
+    const spans: number[][] = sortedRows.map(() => Array(numCols).fill(1));
+    if (sortedRows.length <= 1 || numCols <= 1) return spans;
+
+    for (let lvl = 0; lvl < numCols; lvl++) {
+      let start = 0;
+      while (start < sortedRows.length) {
+        const startPrefix = sortedRows[start].groupParts.slice(0, lvl + 1).join('\u0000');
+        let end = start + 1;
+        while (
+          end < sortedRows.length &&
+          sortedRows[end].groupParts.slice(0, lvl + 1).join('\u0000') === startPrefix
+        ) {
+          spans[end][lvl] = 0; // ถูก merge โดยแถว start ด้านบน
+          end++;
+        }
+        spans[start][lvl] = end - start;
+        start = end;
+      }
+    }
+    return spans;
+  }, [sortedRows, rowGroupLabels.length]);
+
   return (
     <div className="max-w-7xl mx-auto space-y-4">
       {/* Header Bar */}
@@ -979,102 +1024,158 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead>
-                    <tr className="bg-[#fef9ec] border-b border-[#eae3cf] text-[#0d3a57]">
-                      {rowGroupLabels.map((lbl, idx) => (
-                        <th key={idx} className="text-left px-3.5 py-3 font-black whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={() => handleSort(`__row_:${idx}`)}
-                            className="inline-flex items-center gap-1 cursor-pointer hover:text-[#118cd1]"
+                    {hasPivot && pivotHeaderLevels.length > 0 ? (
+                      <>
+                        {pivotHeaderLevels.map((levelCells, lvlIdx) => (
+                          <tr
+                            key={`col-lvl-${lvlIdx}`}
+                            className="bg-[#fef9ec] border-b border-[#eae3cf] text-[#0d3a57]"
                           >
-                            <span>{lbl}</span>
-                            <ArrowUpDown className="w-3 h-3 opacity-60" />
-                          </button>
-                        </th>
-                      ))}
-
-                      {hasPivot
-                        ? (
-                          <>
-                            {result.columnGroups.map((cg) =>
-                              metricFields.map((m) => {
-                                const mKey = `${m.field}:${m.agg}`;
-                                const def = fieldById.get(m.field);
-                                return (
-                                  <th
-                                    key={`${cg.colKey}__${mKey}`}
-                                    className="text-right px-3 py-3 font-black whitespace-nowrap border-l border-[#eae3cf]/60"
-                                  >
-                                    <div className="text-violet-800">{cg.colKey}</div>
-                                    {metricFields.length > 1 && (
-                                      <div className="text-[10px] font-bold text-[#6b8799]">
-                                        {def?.label || m.field}
-                                      </div>
-                                    )}
-                                  </th>
-                                );
-                              })
-                            )}
-                            {metricFields.map((m) => {
-                              const key = `${m.field}:${m.agg}`;
-                              const def = fieldById.get(m.field);
-                              return (
+                            {lvlIdx === 0 &&
+                              rowGroupLabels.map((lbl, idx) => (
                                 <th
-                                  key={`rowtotal__${key}`}
-                                  className="text-right px-3.5 py-3 font-black whitespace-nowrap bg-[#f7efda] border-l border-[#eae3cf]"
+                                  key={`row-hdr-${idx}`}
+                                  rowSpan={pivotHeaderLevels.length + 1}
+                                  className="text-left px-3.5 py-3 font-black whitespace-nowrap align-middle border-r border-[#eae3cf]/60"
                                 >
                                   <button
                                     type="button"
-                                    onClick={() => handleSort(key)}
+                                    onClick={() => handleSort(`__row_:${idx}`)}
                                     className="inline-flex items-center gap-1 cursor-pointer hover:text-[#118cd1]"
                                   >
-                                    <span>รวม {def?.label || m.field}</span>
+                                    <span>{lbl}</span>
                                     <ArrowUpDown className="w-3 h-3 opacity-60" />
                                   </button>
                                 </th>
+                              ))}
+
+                            {levelCells.map((cell) => (
+                              <th
+                                key={cell.key}
+                                colSpan={cell.colSpan}
+                                className={`text-center px-3 py-2 font-black whitespace-nowrap border-l border-[#eae3cf] ${
+                                  lvlIdx === 0
+                                    ? 'text-violet-800 bg-violet-50/60'
+                                    : lvlIdx === 1
+                                      ? 'text-violet-700 bg-violet-50/35'
+                                      : 'text-violet-600 bg-[#fef9ec]'
+                                }`}
+                              >
+                                {cell.label}
+                              </th>
+                            ))}
+
+                            {lvlIdx === 0 && metricFields.length > 0 && (
+                              <th
+                                colSpan={metricFields.length}
+                                rowSpan={pivotHeaderLevels.length}
+                                className="text-center px-3.5 py-2 font-black whitespace-nowrap bg-[#f7efda] border-l border-[#eae3cf] align-middle text-[#0d3a57]"
+                              >
+                                รวมทั้งหมด
+                              </th>
+                            )}
+                          </tr>
+                        ))}
+
+                        {/* แถวหัวคอลัมน์ย่อยของ Metrics ใต้แต่ละคอลัมน์ที่ Merge */}
+                        <tr className="bg-[#fef9ec]/80 border-b border-[#eae3cf] text-[#6b8799]">
+                          {result.columnGroups.map((cg) =>
+                            metricFields.map((m) => {
+                              const mKey = `${m.field}:${m.agg}`;
+                              const def = fieldById.get(m.field);
+                              return (
+                                <th
+                                  key={`sub__${cg.colKey}__${mKey}`}
+                                  className="text-right px-3 py-2 text-[11px] font-bold whitespace-nowrap border-l border-[#eae3cf]/60"
+                                >
+                                  {def?.label || m.field}
+                                </th>
                               );
-                            })}
-                          </>
-                        )
-                        : metricFields.map((m) => {
+                            })
+                          )}
+                          {metricFields.map((m) => {
                             const key = `${m.field}:${m.agg}`;
                             const def = fieldById.get(m.field);
                             return (
                               <th
-                                key={key}
-                                className="text-right px-4 py-3 font-black whitespace-nowrap"
+                                key={`subtotal__${key}`}
+                                className="text-right px-3.5 py-2 text-[11px] font-extrabold whitespace-nowrap bg-[#f7efda] border-l border-[#eae3cf] text-[#0d3a57]"
                               >
                                 <button
                                   type="button"
                                   onClick={() => handleSort(key)}
                                   className="inline-flex items-center gap-1 cursor-pointer hover:text-[#118cd1]"
                                 >
-                                  <span>
-                                    {def?.label || m.field} ({AGG_LABELS[m.agg]})
-                                  </span>
+                                  <span>{def?.label || m.field}</span>
                                   <ArrowUpDown className="w-3 h-3 opacity-60" />
                                 </button>
                               </th>
                             );
                           })}
-                    </tr>
+                        </tr>
+                      </>
+                    ) : (
+                      <tr className="bg-[#fef9ec] border-b border-[#eae3cf] text-[#0d3a57]">
+                        {rowGroupLabels.map((lbl, idx) => (
+                          <th
+                            key={idx}
+                            className="text-left px-3.5 py-3 font-black whitespace-nowrap border-r border-[#eae3cf]/50"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleSort(`__row_:${idx}`)}
+                              className="inline-flex items-center gap-1 cursor-pointer hover:text-[#118cd1]"
+                            >
+                              <span>{lbl}</span>
+                              <ArrowUpDown className="w-3 h-3 opacity-60" />
+                            </button>
+                          </th>
+                        ))}
+                        {metricFields.map((m) => {
+                          const key = `${m.field}:${m.agg}`;
+                          const def = fieldById.get(m.field);
+                          return (
+                            <th
+                              key={key}
+                              className="text-right px-4 py-3 font-black whitespace-nowrap"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => handleSort(key)}
+                                className="inline-flex items-center gap-1 cursor-pointer hover:text-[#118cd1]"
+                              >
+                                <span>
+                                  {def?.label || m.field} ({AGG_LABELS[m.agg]})
+                                </span>
+                                <ArrowUpDown className="w-3 h-3 opacity-60" />
+                              </button>
+                            </th>
+                          );
+                        })}
+                      </tr>
+                    )}
                   </thead>
 
                   <tbody className="divide-y divide-[#eae3cf]/60">
-                    {sortedRows.map((row) => (
+                    {sortedRows.map((row, rIdx) => (
                       <tr key={row.groupKey} className="hover:bg-[#fef9ec]/50 transition">
-                        {row.groupParts.map((part, idx) => (
-                          <td
-                            key={idx}
-                            className={`px-3.5 py-2.5 whitespace-nowrap ${
-                              idx === 0
-                                ? 'font-extrabold text-[#0d3a57]'
-                                : 'font-semibold text-[#4a6678]'
-                            }`}
-                          >
-                            {part}
-                          </td>
-                        ))}
+                        {row.groupParts.map((part, idx) => {
+                          const span = rowMergeSpans[rIdx]?.[idx] ?? 1;
+                          if (span === 0) return null;
+                          return (
+                            <td
+                              key={idx}
+                              rowSpan={span > 1 ? span : undefined}
+                              className={`px-3.5 py-2.5 whitespace-nowrap align-top border-r border-[#eae3cf]/50 ${
+                                idx === 0
+                                  ? 'font-extrabold text-[#0d3a57] bg-white'
+                                  : 'font-semibold text-[#4a6678] bg-white'
+                              }`}
+                            >
+                              {part}
+                            </td>
+                          );
+                        })}
 
                         {hasPivot
                           ? (
