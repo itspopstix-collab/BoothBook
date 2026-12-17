@@ -547,10 +547,10 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
 
       {/* Main 2-Column Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* LEFT: Compact Salesforce Outline Panel */}
-        <div className="lg:col-span-3 space-y-3.5">
+        {/* LEFT: Single Unified Salesforce Sidebar Card */}
+        <div className="lg:col-span-3 bg-white rounded-2xl p-4 shadow-sm border border-[#eae3cf] space-y-4">
           {/* 1. Report Type Dropdown */}
-          <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#eae3cf] space-y-2">
+          <div className="space-y-1.5">
             <label className="block text-xs font-black text-[#0d3a57]">
               แหล่งข้อมูล (Report Type)
             </label>
@@ -567,26 +567,26 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
             </select>
           </div>
 
-          {/* 2-Tab Switcher: Outline vs Filters (Salesforce style) */}
-          <div className="grid grid-cols-2 p-1 rounded-2xl bg-white border border-[#eae3cf] shadow-sm gap-1">
+          {/* 2-Tab Switcher: Outline vs Filters */}
+          <div className="grid grid-cols-2 p-1 rounded-xl bg-[#fef9ec] border border-[#eae3cf] gap-1">
             <button
               type="button"
               onClick={() => setSidebarTab('outline')}
-              className={`py-2 px-3 rounded-xl text-xs font-black transition cursor-pointer ${
+              className={`py-1.5 px-2.5 rounded-lg text-xs font-black transition cursor-pointer ${
                 sidebarTab === 'outline'
                   ? 'bg-[#118cd1] text-white shadow-2xs'
-                  : 'text-[#6b8799] hover:text-[#0d3a57] hover:bg-[#fef9ec]/60'
+                  : 'text-[#6b8799] hover:text-[#0d3a57]'
               }`}
             >
-              โครงสร้าง (Outline)
+              โครงสร้าง
             </button>
             <button
               type="button"
               onClick={() => setSidebarTab('filters')}
-              className={`py-2 px-3 rounded-xl text-xs font-black transition cursor-pointer inline-flex items-center justify-center gap-1.5 ${
+              className={`py-1.5 px-2.5 rounded-lg text-xs font-black transition cursor-pointer inline-flex items-center justify-center gap-1.5 ${
                 sidebarTab === 'filters'
                   ? 'bg-[#118cd1] text-white shadow-2xs'
-                  : 'text-[#6b8799] hover:text-[#0d3a57] hover:bg-[#fef9ec]/60'
+                  : 'text-[#6b8799] hover:text-[#0d3a57]'
               }`}
             >
               <Filter className="w-3.5 h-3.5" />
@@ -606,9 +606,9 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
           </div>
 
           {sidebarTab === 'outline' ? (
-            <>
+            <div className="space-y-4">
               {/* Group By Row (X-axis, up to 3 levels) */}
-              <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#eae3cf] space-y-2.5">
+              <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-black text-[#118cd1]">
                     Group by Row (แกน X)
@@ -667,7 +667,7 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
               </div>
 
               {/* Group By Column (Y-axis / Pivot, up to 3 levels) */}
-              <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#eae3cf] space-y-2.5">
+              <div className="space-y-2 pt-3 border-t border-[#eae3cf]/70">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-black text-violet-700">
                     Group by Column (แกน Y)
@@ -726,7 +726,7 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
               </div>
 
               {/* Metrics / Values */}
-              <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#eae3cf] space-y-2.5">
+              <div className="space-y-2 pt-3 border-t border-[#eae3cf]/70">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-black text-emerald-700">
                     ตัวเลขที่แสดง (Metrics)
@@ -773,15 +773,12 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
                   </div>
                 )}
               </div>
-            </>
+            </div>
           ) : (
             /* Filters Tab */
-            <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#eae3cf] space-y-3">
+            <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-black text-[#0d3a57] inline-flex items-center gap-1.5">
-                  <Filter className="w-3.5 h-3.5 text-[#118cd1]" />
-                  ตัวกรองข้อมูล (Filters)
-                </span>
+                <span className="text-xs font-black text-[#0d3a57]">ตัวกรองข้อมูล</span>
                 {activeFilterCount > 0 && (
                   <button
                     type="button"
