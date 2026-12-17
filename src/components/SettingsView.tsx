@@ -806,6 +806,8 @@ export const SettingsView: React.FC<Props> = ({
         priceCategories: state.settings.priceCategories,
         categories: state.categories || [],
         sellingOptions: state.sellingOptions || [],
+        promotions: state.promotions || [],
+        savedReports: state.savedReports || [],
         customRoles: state.settings.customRoles || [],
         ingredients: state.ingredients || [],
         ingredientLots: state.ingredientLots || [],
@@ -888,6 +890,8 @@ export const SettingsView: React.FC<Props> = ({
         packagingLots: Array.isArray(md.packagingLots) ? md.packagingLots : [],
         categories: Array.isArray(md.categories) ? md.categories : prev.categories,
         sellingOptions: Array.isArray(md.sellingOptions) ? md.sellingOptions : prev.sellingOptions,
+        promotions: Array.isArray(md.promotions) ? md.promotions : prev.promotions,
+        savedReports: Array.isArray(md.savedReports) ? md.savedReports : prev.savedReports,
         recipes: md.recipes,
       }));
 
