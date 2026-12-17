@@ -465,7 +465,7 @@ export interface PosConnectionSettings {
   savedColorPatterns?: SavedColorPattern[];
 }
 
-export type AppTabKey = 'pos' | 'events' | 'warehouse' | 'recipes' | 'price_groups' | 'settings';
+export type AppTabKey = 'pos' | 'events' | 'warehouse' | 'recipes' | 'price_groups' | 'reports' | 'settings';
 
 export type UserRole = 'owner' | 'staff';
 
@@ -495,11 +495,30 @@ export interface UserProfile {
   ownerId?: string;
 }
 
+export type ReportDatasetType = 'pos_sales' | 'events_pnl' | 'expenses' | 'inventory';
+export type ReportChartType = 'bar' | 'line' | 'table';
+export type ReportAggregation = 'sum' | 'avg' | 'count' | 'max';
+
+export interface SavedReportConfig {
+  id: string;
+  name: string;
+  dataset: ReportDatasetType;
+  groupByField: string;
+  metricFields: { field: string; agg: ReportAggregation }[];
+  chartType: ReportChartType;
+  filterEventId?: string;
+  filterDateFrom?: string;
+  filterDateTo?: string;
+  filterPayment?: string;
+  createdAt: string;
+}
+
 export interface AppDatabaseState {
   settings: PosConnectionSettings;
   categories?: ProductCategory[];
   sellingOptions?: SellingOption[];
   promotions?: PromotionRule[];
+  savedReports?: SavedReportConfig[];
   packagingItems: PackagingItem[];
   packagingLots: PackagingLot[];
   ingredients: Ingredient[];

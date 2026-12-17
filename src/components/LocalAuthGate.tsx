@@ -12,6 +12,7 @@ const ALL_APP_TABS: AppTabKey[] = [
   'warehouse',
   'recipes',
   'price_groups',
+  'reports',
   'settings',
 ];
 

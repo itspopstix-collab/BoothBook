@@ -17,6 +17,7 @@ import { EventPnLView } from './components/EventPnLView';
 import { WarehouseView } from './components/WarehouseView';
 import { RecipeCostView } from './components/RecipeCostView';
 import { PriceGroupView } from './components/PriceGroupView';
+import { ReportBuilderView } from './components/ReportBuilderView';
 import { SettingsView } from './components/SettingsView';
 import { PosCashierView } from './components/PosCashierView';
 import { signOut } from './services/supabase';
@@ -44,6 +45,7 @@ import {
 // } from './services/pushNotifications';
 import {
   BarChart3,
+  FileSpreadsheet,
   Package,
   IceCream,
   Tags,
@@ -63,7 +65,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 
-type ActiveTab = 'pos' | 'events' | 'warehouse' | 'recipes' | 'price_groups' | 'settings';
+type ActiveTab = 'pos' | 'events' | 'warehouse' | 'recipes' | 'price_groups' | 'reports' | 'settings';
 
 const DB_REVISION_STAMP = 'refv-stock-boothbook-v2';
 
@@ -383,6 +385,7 @@ export const App: React.FC<{
     { id: 'recipes', label: 'สินค้า', icon: <IceCream className="w-5 h-5 shrink-0" />, ownerOnly: true },
     { id: 'warehouse', label: 'คลังวัตถุดิบ', icon: <Package className="w-5 h-5 shrink-0" />, ownerOnly: true },
     { id: 'price_groups', label: 'ราคา/Promotion', icon: <Tags className="w-5 h-5 shrink-0" />, ownerOnly: true },
+    { id: 'reports', label: 'รายงาน', icon: <FileSpreadsheet className="w-5 h-5 shrink-0" />, ownerOnly: true },
     { id: 'settings', label: 'ตั้งค่า', icon: <Settings className="w-5 h-5 shrink-0" />, ownerOnly: true },
   ];
 
@@ -722,6 +725,13 @@ export const App: React.FC<{
 
         {canAccessTab('price_groups') && activeTab === 'price_groups' && (
           <PriceGroupView
+            state={state}
+            onUpdateState={handleUpdateState}
+          />
+        )}
+
+        {canAccessTab('reports') && activeTab === 'reports' && (
+          <ReportBuilderView
             state={state}
             onUpdateState={handleUpdateState}
           />
