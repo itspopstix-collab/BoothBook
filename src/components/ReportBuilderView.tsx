@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppDatabaseState,
   ReportAggregation,
@@ -23,10 +23,12 @@ import {
   Save,
   Trash2,
   X,
-  Plus,
   Filter,
   FileSpreadsheet,
   ArrowUpDown,
+  Search,
+  ChevronDown,
+  Plus,
 } from 'lucide-react';
 
 interface Props {
@@ -34,6 +36,7 @@ interface Props {
   onUpdateState: (updater: (prev: AppDatabaseState) => AppDatabaseState) => void;
 }
 
+const MAX_GROUP_LEVELS = 3;
 const SERIES_COLORS = ['#118cd1', '#1a9a5b', '#f59e0b', '#e11d48', '#7c3aed'];
 
 const AGG_LABELS: Record<ReportAggregation, string> = {
@@ -50,10 +53,120 @@ function formatMetricValue(val: number, format?: ReportFieldDef['format']): stri
   return val.toLocaleString('th-TH', { maximumFractionDigits: 2 });
 }
 
+interface SearchableDropdownProps {
+  placeholder: string;
+  options: ReportFieldDef[];
+  selectedIds: string[];
+  disabledIds?: string[];
+  disabled?: boolean;
+  accentColor?: 'blue' | 'violet' | 'emerald';
+  onSelect: (id: string) => void;
+}
+
+const SearchableFieldDropdown: React.FC<SearchableDropdownProps> = ({
+  placeholder,
+  options,
+  selectedIds,
+  disabledIds = [],
+  disabled = false,
+  accentColor = 'blue',
+  onSelect,
+}) => {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [open]);
+
+  const available = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return options.filter((o) => {
+      if (selectedIds.includes(o.id) || disabledIds.includes(o.id)) return false;
+      if (!q) return true;
+      return o.label.toLowerCase().includes(q) || o.id.toLowerCase().includes(q);
+    });
+  }, [options, selectedIds, disabledIds, query]);
+
+  const borderHover =
+    accentColor === 'emerald'
+      ? 'hover:border-emerald-500 focus-within:border-emerald-500'
+      : accentColor === 'violet'
+        ? 'hover:border-violet-500 focus-within:border-violet-500'
+        : 'hover:border-[#118cd1] focus-within:border-[#118cd1]';
+
+  return (
+    <div ref={wrapperRef} className="relative">
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => setOpen((v) => !v)}
+        className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-[#eae3cf] bg-[#fef9ec]/50 text-xs font-bold text-[#6b8799] transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${borderHover}`}
+      >
+        <span className="inline-flex items-center gap-1.5 truncate">
+          <Plus className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">{placeholder}</span>
+        </span>
+        <ChevronDown
+          className={`w-3.5 h-3.5 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
+        />
+      </button>
+
+      {open && !disabled && (
+        <div className="absolute left-0 right-0 mt-1.5 bg-white rounded-xl border border-[#eae3cf] shadow-lg z-30 overflow-hidden">
+          <div className="p-2 border-b border-[#eae3cf]/70 relative">
+            <Search className="w-3.5 h-3.5 text-[#6b8799] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              autoFocus
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="ค้นหาฟิลด์..."
+              className="w-full pl-7 pr-2.5 py-1.5 rounded-lg bg-[#fef9ec]/60 border border-[#eae3cf] text-xs font-semibold text-[#0d3a57] focus:outline-none focus:border-[#118cd1]"
+            />
+          </div>
+          <div className="max-h-48 overflow-y-auto p-1 space-y-0.5">
+            {available.length === 0 ? (
+              <div className="py-4 text-center text-[11px] text-[#6b8799]">
+                ไม่พบฟิลด์ที่เลือกเพิ่มได้
+              </div>
+            ) : (
+              available.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    onSelect(opt.id);
+                    setQuery('');
+                    setOpen(false);
+                  }}
+                  className="w-full text-left px-2.5 py-2 rounded-lg text-xs font-bold text-[#0d3a57] hover:bg-[#fef9ec] hover:text-[#118cd1] transition cursor-pointer flex items-center justify-between gap-2"
+                >
+                  <span className="truncate">{opt.label}</span>
+                  <Plus className="w-3 h-3 shrink-0 opacity-60" />
+                </button>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => {
   const [reportName, setReportName] = useState<string>('ยอดขายแยกตามสินค้า');
   const [dataset, setDataset] = useState<ReportDatasetType>('pos_sales');
-  const [groupByField, setGroupByField] = useState<string>('item');
+  const [groupByRows, setGroupByRows] = useState<string[]>(['item']);
+  const [groupByColumns, setGroupByColumns] = useState<string[]>([]);
   const [metricFields, setMetricFields] = useState<{ field: string; agg: ReportAggregation }[]>([
     { field: 'amount', agg: 'sum' },
     { field: 'qty', agg: 'sum' },
@@ -66,8 +179,8 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
   const [filterDateTo, setFilterDateTo] = useState<string>('');
   const [filterPayment, setFilterPayment] = useState<string>('');
 
-  // Drag & Drop hover states
-  const [dragOverZone, setDragOverZone] = useState<'x' | 'y' | null>(null);
+  // Drag reorder state within Row / Column chips
+  const [dragChip, setDragChip] = useState<{ zone: 'row' | 'col'; index: number } | null>(null);
 
   // Table sort state
   const [sortCol, setSortCol] = useState<string>('');
@@ -98,7 +211,8 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
     const firstDim = meta.fields.find((f) => f.kind === 'dimension');
     const firstMetric = meta.fields.find((f) => f.kind === 'metric');
     setDataset(next);
-    setGroupByField(firstDim?.id || '');
+    setGroupByRows(firstDim ? [firstDim.id] : []);
+    setGroupByColumns([]);
     setMetricFields(
       firstMetric ? [{ field: firstMetric.id, agg: firstMetric.defaultAgg || 'sum' }] : []
     );
@@ -108,7 +222,14 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
 
   const handleLoadSaved = (saved: SavedReportConfig) => {
     setDataset(saved.dataset);
-    setGroupByField(saved.groupByField);
+    const rows =
+      saved.groupByRows && saved.groupByRows.length > 0
+        ? saved.groupByRows.slice(0, MAX_GROUP_LEVELS)
+        : saved.groupByField
+          ? [saved.groupByField]
+          : [];
+    setGroupByRows(rows);
+    setGroupByColumns((saved.groupByColumns || []).slice(0, MAX_GROUP_LEVELS));
     setMetricFields(saved.metricFields.map((m) => ({ ...m })));
     setChartType(saved.chartType);
     setReportName(saved.name);
@@ -125,7 +246,9 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
       id: `rpt-${Date.now()}`,
       name: trimmed,
       dataset,
-      groupByField,
+      groupByField: groupByRows[0] || '',
+      groupByRows: [...groupByRows],
+      groupByColumns: [...groupByColumns],
       metricFields: metricFields.map((m) => ({ ...m })),
       chartType,
       filterEventId: filterEventId || undefined,
@@ -147,6 +270,40 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
       ...prev,
       savedReports: (prev.savedReports || []).filter((r) => r.id !== id),
     }));
+  };
+
+  const handleAddRowGroup = (fieldId: string) => {
+    if (groupByRows.length >= MAX_GROUP_LEVELS || groupByRows.includes(fieldId)) return;
+    setGroupByRows((prev) => [...prev, fieldId]);
+    setSortCol('');
+  };
+
+  const handleRemoveRowGroup = (fieldId: string) => {
+    setGroupByRows((prev) => prev.filter((id) => id !== fieldId));
+    setSortCol('');
+  };
+
+  const handleAddColGroup = (fieldId: string) => {
+    if (groupByColumns.length >= MAX_GROUP_LEVELS || groupByColumns.includes(fieldId)) return;
+    setGroupByColumns((prev) => [...prev, fieldId]);
+    setSortCol('');
+  };
+
+  const handleRemoveColGroup = (fieldId: string) => {
+    setGroupByColumns((prev) => prev.filter((id) => id !== fieldId));
+    setSortCol('');
+  };
+
+  const handleReorderChip = (zone: 'row' | 'col', toIndex: number) => {
+    if (!dragChip || dragChip.zone !== zone || dragChip.index === toIndex) return;
+    const setter = zone === 'row' ? setGroupByRows : setGroupByColumns;
+    setter((prev) => {
+      const next = [...prev];
+      const [moved] = next.splice(dragChip.index, 1);
+      next.splice(toIndex, 0, moved);
+      return next;
+    });
+    setDragChip(null);
   };
 
   const handleAddMetric = (fieldId: string) => {
@@ -171,51 +328,13 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
     );
   };
 
-  // Drag & Drop handlers
-  const handleDragStart = (e: React.DragEvent, field: ReportFieldDef) => {
-    e.dataTransfer.setData('application/json', JSON.stringify({ id: field.id, kind: field.kind }));
-    e.dataTransfer.effectAllowed = 'copy';
-  };
-
-  const handleDropX = (e: React.DragEvent) => {
-    e.preventDefault();
-    setDragOverZone(null);
-    try {
-      const data = JSON.parse(e.dataTransfer.getData('application/json')) as {
-        id: string;
-        kind: string;
-      };
-      if (data.kind === 'dimension' && fieldById.has(data.id)) {
-        setGroupByField(data.id);
-        setSortCol('');
-      }
-    } catch {
-      // ignore
-    }
-  };
-
-  const handleDropY = (e: React.DragEvent) => {
-    e.preventDefault();
-    setDragOverZone(null);
-    try {
-      const data = JSON.parse(e.dataTransfer.getData('application/json')) as {
-        id: string;
-        kind: string;
-      };
-      if (data.kind === 'metric' && fieldById.has(data.id)) {
-        handleAddMetric(data.id);
-      }
-    } catch {
-      // ignore
-    }
-  };
-
   const result = useMemo(
     () =>
       runCustomReport({
         state,
         dataset,
-        groupByField,
+        groupByRows,
+        groupByColumns,
         metricFields,
         filters: {
           eventId: filterEventId || undefined,
@@ -224,17 +343,28 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
           payment: filterPayment || undefined,
         },
       }),
-    [state, dataset, groupByField, metricFields, filterEventId, filterDateFrom, filterDateTo, filterPayment]
+    [
+      state,
+      dataset,
+      groupByRows,
+      groupByColumns,
+      metricFields,
+      filterEventId,
+      filterDateFrom,
+      filterDateTo,
+      filterPayment,
+    ]
   );
 
   const sortedRows = useMemo(() => {
     if (!sortCol) return result.rows;
     const copy = [...result.rows];
     copy.sort((a, b) => {
-      if (sortCol === '__group__') {
-        return sortAsc
-          ? a.groupKey.localeCompare(b.groupKey)
-          : b.groupKey.localeCompare(a.groupKey);
+      if (sortCol.startsWith('__row_:')) {
+        const idx = Number(sortCol.split(':')[1]) || 0;
+        const sa = a.groupParts[idx] || '';
+        const sb = b.groupParts[idx] || '';
+        return sortAsc ? sa.localeCompare(sb) : sb.localeCompare(sa);
       }
       const va = a.values[sortCol] || 0;
       const vb = b.values[sortCol] || 0;
@@ -253,10 +383,13 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
   };
 
   const handleExport = () => {
-    const groupLabel = fieldById.get(groupByField)?.label || groupByField;
+    const rowGroupLabels =
+      groupByRows.length > 0
+        ? groupByRows.map((id) => fieldById.get(id)?.label || id)
+        : ['ทั้งหมด'];
     exportReportToCsv({
       reportName,
-      groupLabel,
+      rowGroupLabels,
       metrics: metricFields.map((m) => ({
         key: `${m.field}:${m.agg}`,
         label: `${fieldById.get(m.field)?.label || m.field} (${AGG_LABELS[m.agg]})`,
@@ -265,7 +398,6 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
     });
   };
 
-  // Chart calculations (primary metric for clean visual scaling, up to top 15 rows)
   const chartRows = useMemo(() => sortedRows.slice(0, 15), [sortedRows]);
   const primaryMetric = metricFields[0];
   const primaryMetricKey = primaryMetric ? `${primaryMetric.field}:${primaryMetric.agg}` : '';
@@ -273,14 +405,14 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
 
   const maxChartVal = useMemo(() => {
     if (!primaryMetricKey || chartRows.length === 0) return 1;
-    const maxAbs = Math.max(
-      ...chartRows.map((r) => Math.abs(r.values[primaryMetricKey] || 0)),
-      1
-    );
-    return maxAbs;
+    return Math.max(...chartRows.map((r) => Math.abs(r.values[primaryMetricKey] || 0)), 1);
   }, [chartRows, primaryMetricKey]);
 
-  const activeGroupDef = fieldById.get(groupByField);
+  const rowGroupLabels =
+    groupByRows.length > 0
+      ? groupByRows.map((id) => fieldById.get(id)?.label || id)
+      : ['ทั้งหมด'];
+  const hasPivot = result.columnGroups.length > 0;
 
   return (
     <div className="max-w-7xl mx-auto space-y-4">
@@ -358,11 +490,11 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
         )}
       </div>
 
-      {/* Main Salesforce-Style 2-Column Workspace */}
+      {/* Main 2-Column Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* LEFT: Fields Palette + Filters */}
-        <div className="lg:col-span-3 space-y-4">
-          {/* Dataset Selector (Dropdown) */}
+        {/* LEFT: Compact Salesforce Outline Panel */}
+        <div className="lg:col-span-3 space-y-3.5">
+          {/* 1. Report Type Dropdown */}
           <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#eae3cf] space-y-2">
             <label className="block text-xs font-black text-[#0d3a57]">
               1. แหล่งข้อมูล (Report Type)
@@ -380,92 +512,176 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
             </select>
           </div>
 
-          {/* Draggable Fields Palette */}
-          <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#eae3cf] space-y-3">
+          {/* 2. Group By Row (X-axis, up to 3 levels) */}
+          <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#eae3cf] space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-[#0d3a57]">2. ฟิลด์ข้อมูล (ลากไปวาง)</span>
-              <span className="text-[10px] font-bold text-[#6b8799]">ลาก หรือ แตะ +</span>
+              <span className="text-xs font-black text-[#118cd1]">
+                2. Group by Row (แกน X)
+              </span>
+              <span className="text-[10px] font-black text-[#6b8799]">
+                {groupByRows.length}/{MAX_GROUP_LEVELS} ชั้น
+              </span>
             </div>
 
-            {/* Dimensions */}
-            <div className="space-y-1.5">
-              <div className="text-[11px] font-extrabold text-[#118cd1]">
-                แกนจัดกลุ่ม (Dimensions → แกน X)
-              </div>
-              <div className="space-y-1">
-                {dimensionFields.map((f) => {
-                  const isActive = groupByField === f.id;
-                  return (
-                    <div
-                      key={f.id}
-                      draggable
-                      onDragStart={(e) => handleDragStart(e, f)}
-                      onClick={() => {
-                        setGroupByField(f.id);
-                        setSortCol('');
-                      }}
-                      className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border text-xs font-bold cursor-grab active:cursor-grabbing transition select-none ${
-                        isActive
-                          ? 'bg-sky-50 border-[#118cd1] text-[#0d3a57]'
-                          : 'bg-[#fef9ec]/50 border-[#eae3cf] text-[#0d3a57] hover:border-[#118cd1]/60'
-                      }`}
-                    >
-                      <span className="flex items-center gap-1.5 min-w-0">
-                        <GripVertical className="w-3.5 h-3.5 text-[#6b8799] shrink-0" />
-                        <span className="truncate">{f.label}</span>
-                      </span>
+            <SearchableFieldDropdown
+              placeholder={
+                groupByRows.length >= MAX_GROUP_LEVELS
+                  ? 'ครบสูงสุด 3 ชั้นแล้ว'
+                  : 'ค้นหาและเลือกฟิลด์แกน X...'
+              }
+              options={dimensionFields}
+              selectedIds={groupByRows}
+              disabledIds={groupByColumns}
+              disabled={groupByRows.length >= MAX_GROUP_LEVELS}
+              accentColor="blue"
+              onSelect={handleAddRowGroup}
+            />
+
+            {groupByRows.length > 0 && (
+              <div className="space-y-1.5 pt-0.5">
+                {groupByRows.map((fieldId, idx) => (
+                  <div
+                    key={fieldId}
+                    draggable
+                    onDragStart={() => setDragChip({ zone: 'row', index: idx })}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={() => handleReorderChip('row', idx)}
+                    onDragEnd={() => setDragChip(null)}
+                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-sky-50 border border-[#118cd1]/40 text-xs font-bold text-[#0d3a57] cursor-grab active:cursor-grabbing"
+                  >
+                    <span className="flex items-center gap-1.5 min-w-0">
+                      <GripVertical className="w-3.5 h-3.5 text-[#118cd1]/60 shrink-0" />
                       <span className="text-[10px] font-black text-[#118cd1] shrink-0">
-                        {isActive ? 'แกน X' : '+ X'}
+                        ชั้น {idx + 1}
                       </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Metrics */}
-            <div className="space-y-1.5 pt-2 border-t border-[#eae3cf]/70">
-              <div className="text-[11px] font-extrabold text-emerald-700">
-                ตัวเลข / ตัวชี้วัด (Metrics → แกน Y)
-              </div>
-              <div className="space-y-1">
-                {metricDefs.map((f) => {
-                  const added = metricFields.some((m) => m.field === f.id);
-                  return (
-                    <div
-                      key={f.id}
-                      draggable
-                      onDragStart={(e) => handleDragStart(e, f)}
-                      onClick={() =>
-                        added ? handleRemoveMetric(f.id) : handleAddMetric(f.id)
-                      }
-                      className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border text-xs font-bold cursor-grab active:cursor-grabbing transition select-none ${
-                        added
-                          ? 'bg-emerald-50 border-emerald-400 text-emerald-900'
-                          : 'bg-[#fef9ec]/50 border-[#eae3cf] text-[#0d3a57] hover:border-emerald-400'
-                      }`}
+                      <span className="truncate">{fieldById.get(fieldId)?.label || fieldId}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveRowGroup(fieldId)}
+                      className="p-0.5 rounded hover:bg-rose-100 hover:text-rose-600 text-[#6b8799] cursor-pointer shrink-0"
                     >
-                      <span className="flex items-center gap-1.5 min-w-0">
-                        <GripVertical className="w-3.5 h-3.5 text-[#6b8799] shrink-0" />
-                        <span className="truncate">{f.label}</span>
-                      </span>
-                      <span className="text-[10px] font-black text-emerald-700 shrink-0">
-                        {added ? '✓ ใช้อยู่' : '+ Y'}
-                      </span>
-                    </div>
-                  );
-                })}
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
               </div>
-            </div>
+            )}
           </div>
 
-          {/* Filters */}
+          {/* 3. Group By Column (Y-axis / Pivot, up to 3 levels) */}
+          <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#eae3cf] space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-black text-violet-700">
+                3. Group by Column (แกน Y)
+              </span>
+              <span className="text-[10px] font-black text-[#6b8799]">
+                {groupByColumns.length}/{MAX_GROUP_LEVELS} ชั้น
+              </span>
+            </div>
+
+            <SearchableFieldDropdown
+              placeholder={
+                groupByColumns.length >= MAX_GROUP_LEVELS
+                  ? 'ครบสูงสุด 3 ชั้นแล้ว'
+                  : 'ค้นหาฟิลด์แยกคอลัมน์ (ไม่บังคับ)...'
+              }
+              options={dimensionFields}
+              selectedIds={groupByColumns}
+              disabledIds={groupByRows}
+              disabled={groupByColumns.length >= MAX_GROUP_LEVELS}
+              accentColor="violet"
+              onSelect={handleAddColGroup}
+            />
+
+            {groupByColumns.length > 0 && (
+              <div className="space-y-1.5 pt-0.5">
+                {groupByColumns.map((fieldId, idx) => (
+                  <div
+                    key={fieldId}
+                    draggable
+                    onDragStart={() => setDragChip({ zone: 'col', index: idx })}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={() => handleReorderChip('col', idx)}
+                    onDragEnd={() => setDragChip(null)}
+                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-violet-50 border border-violet-300 text-xs font-bold text-violet-950 cursor-grab active:cursor-grabbing"
+                  >
+                    <span className="flex items-center gap-1.5 min-w-0">
+                      <GripVertical className="w-3.5 h-3.5 text-violet-400 shrink-0" />
+                      <span className="text-[10px] font-black text-violet-700 shrink-0">
+                        ชั้น {idx + 1}
+                      </span>
+                      <span className="truncate">{fieldById.get(fieldId)?.label || fieldId}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveColGroup(fieldId)}
+                      className="p-0.5 rounded hover:bg-rose-100 hover:text-rose-600 text-violet-500 cursor-pointer shrink-0"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* 4. Metrics / Values */}
+          <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#eae3cf] space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-black text-emerald-700">
+                4. ตัวเลขที่แสดง (Metrics)
+              </span>
+              <span className="text-[10px] font-bold text-[#6b8799]">แตะเพื่อสลับสูตร</span>
+            </div>
+
+            <SearchableFieldDropdown
+              placeholder="ค้นหาและเพิ่มตัวเลข..."
+              options={metricDefs}
+              selectedIds={metricFields.map((m) => m.field)}
+              accentColor="emerald"
+              onSelect={handleAddMetric}
+            />
+
+            {metricFields.length > 0 && (
+              <div className="space-y-1.5 pt-0.5">
+                {metricFields.map((m, idx) => {
+                  const def = fieldById.get(m.field);
+                  return (
+                    <div
+                      key={m.field}
+                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-white text-xs font-extrabold shadow-2xs"
+                      style={{ backgroundColor: SERIES_COLORS[idx % SERIES_COLORS.length] }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleCycleAgg(m.field)}
+                        title="คลิกเพื่อสลับสูตร (รวม / เฉลี่ย / นับ / สูงสุด)"
+                        className="truncate text-left cursor-pointer hover:underline"
+                      >
+                        {def?.label || m.field} ({AGG_LABELS[m.agg]})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveMetric(m.field)}
+                        className="p-0.5 rounded hover:bg-black/20 cursor-pointer shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* 5. Filters */}
           {dataset !== 'inventory' && (
             <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#eae3cf] space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-black text-[#0d3a57] inline-flex items-center gap-1.5">
                   <Filter className="w-3.5 h-3.5 text-[#118cd1]" />
-                  ตัวกรอง (Filters)
+                  5. ตัวกรอง (Filters)
                 </span>
                 {(filterEventId || filterDateFrom || filterDateTo || filterPayment) && (
                   <button
@@ -547,93 +763,63 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
           )}
         </div>
 
-        {/* RIGHT: Drop Zones + Chart + Table */}
+        {/* RIGHT: Active Axes Summary + Chart + Matrix Table */}
         <div className="lg:col-span-9 space-y-4">
-          {/* Drop Zones Bar (X-Axis + Y-Axis + Chart Switcher) */}
+          {/* Active Axes Bar + Chart Switcher */}
           <div className="bg-white rounded-2xl p-4 shadow-sm border border-[#eae3cf] space-y-3">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {/* X-Axis Drop Zone */}
-              <div
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDragOverZone('x');
-                }}
-                onDragLeave={() => setDragOverZone(null)}
-                onDrop={handleDropX}
-                className={`p-3 rounded-xl border-2 border-dashed transition ${
-                  dragOverZone === 'x'
-                    ? 'border-[#118cd1] bg-sky-50'
-                    : 'border-[#eae3cf] bg-[#fef9ec]/40'
-                }`}
-              >
-                <div className="text-[11px] font-black text-[#118cd1] mb-1.5">
-                  แกน X / จัดกลุ่มตาม (วาง Dimension ที่นี่)
-                </div>
-                {activeGroupDef ? (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#118cd1] text-white text-xs font-extrabold shadow-2xs">
-                    <span>{activeGroupDef.label}</span>
-                  </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="px-3 py-2 rounded-xl bg-[#fef9ec]/60 border border-[#eae3cf] flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-black text-[#118cd1] mr-1">แกน X (Row):</span>
+                {groupByRows.length === 0 ? (
+                  <span className="text-xs text-[#6b8799]">รวมทั้งหมด</span>
                 ) : (
-                  <span className="text-xs text-[#6b8799]">ลากฟิลด์สีฟ้ามาวางที่นี่</span>
+                  groupByRows.map((id, idx) => (
+                    <span
+                      key={id}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#118cd1] text-white text-[11px] font-bold"
+                    >
+                      <span>
+                        {idx + 1}. {fieldById.get(id)?.label || id}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveRowGroup(id)}
+                        className="hover:bg-black/20 rounded p-0.5 cursor-pointer"
+                      >
+                        <X className="w-2.5 h-2.5" />
+                      </button>
+                    </span>
+                  ))
                 )}
               </div>
 
-              {/* Y-Axis Drop Zone */}
-              <div
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDragOverZone('y');
-                }}
-                onDragLeave={() => setDragOverZone(null)}
-                onDrop={handleDropY}
-                className={`p-3 rounded-xl border-2 border-dashed transition ${
-                  dragOverZone === 'y'
-                    ? 'border-emerald-500 bg-emerald-50'
-                    : 'border-[#eae3cf] bg-[#fef9ec]/40'
-                }`}
-              >
-                <div className="text-[11px] font-black text-emerald-700 mb-1.5">
-                  แกน Y / ตัวเลขที่แสดง (วาง Metric ที่นี่ · แตะเพื่อสลับสูตร)
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {metricFields.length === 0 ? (
-                    <span className="text-xs text-[#6b8799] inline-flex items-center gap-1">
-                      <Plus className="w-3.5 h-3.5" /> ลากฟิลด์สีเขียวมาวางที่นี่
+              <div className="px-3 py-2 rounded-xl bg-[#fef9ec]/60 border border-[#eae3cf] flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-black text-violet-700 mr-1">แกน Y (Column):</span>
+                {groupByColumns.length === 0 ? (
+                  <span className="text-xs text-[#6b8799]">ไม่ได้แยกคอลัมน์</span>
+                ) : (
+                  groupByColumns.map((id, idx) => (
+                    <span
+                      key={id}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-violet-600 text-white text-[11px] font-bold"
+                    >
+                      <span>
+                        {idx + 1}. {fieldById.get(id)?.label || id}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveColGroup(id)}
+                        className="hover:bg-black/20 rounded p-0.5 cursor-pointer"
+                      >
+                        <X className="w-2.5 h-2.5" />
+                      </button>
                     </span>
-                  ) : (
-                    metricFields.map((m, idx) => {
-                      const def = fieldById.get(m.field);
-                      return (
-                        <span
-                          key={m.field}
-                          className="inline-flex items-center gap-1 pl-2.5 pr-1 py-1 rounded-lg text-white text-xs font-extrabold shadow-2xs"
-                          style={{ backgroundColor: SERIES_COLORS[idx % SERIES_COLORS.length] }}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => handleCycleAgg(m.field)}
-                            title="คลิกเพื่อสลับสูตร (รวม / เฉลี่ย / นับ / สูงสุด)"
-                            className="cursor-pointer hover:underline"
-                          >
-                            {def?.label || m.field} ({AGG_LABELS[m.agg]})
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveMetric(m.field)}
-                            className="p-0.5 rounded hover:bg-black/20 cursor-pointer"
-                          >
-                            <X className="w-3 h-3" />
-                          </button>
-                        </span>
-                      );
-                    })
-                  )}
-                </div>
+                  ))
+                )}
               </div>
             </div>
 
-            {/* Chart Type Switcher + Record count */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="inline-flex p-1 rounded-xl bg-[#fef9ec] border border-[#eae3cf] gap-1">
                 <button
                   type="button"
@@ -671,7 +857,9 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
               </div>
 
               <span className="text-xs font-bold text-[#6b8799]">
-                พบ {result.rows.length} กลุ่ม · จาก {result.rawRecordCount.toLocaleString()} รายการ
+                {result.rows.length} แถว
+                {hasPivot ? ` × ${result.columnGroups.length} คอลัมน์` : ''} · จาก{' '}
+                {result.rawRecordCount.toLocaleString()} รายการ
               </span>
             </div>
           </div>
@@ -706,14 +894,12 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
           {/* Chart Visualization */}
           {chartType !== 'table' && primaryMetric && chartRows.length > 0 && (
             <div className="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-[#eae3cf] space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-xs font-extrabold text-[#0d3a57]">
-                  {primaryMetricDef?.label} ({AGG_LABELS[primaryMetric.agg]}) แยกตาม{' '}
-                  {activeGroupDef?.label}
-                  {sortedRows.length > 15 && (
-                    <span className="text-[#6b8799] font-normal ml-1">(แสดง 15 อันดับแรก)</span>
-                  )}
-                </div>
+              <div className="text-xs font-extrabold text-[#0d3a57]">
+                {primaryMetricDef?.label} ({AGG_LABELS[primaryMetric.agg]}) แยกตาม{' '}
+                {rowGroupLabels.join(' › ')}
+                {sortedRows.length > 15 && (
+                  <span className="text-[#6b8799] font-normal ml-1">(แสดง 15 อันดับแรก)</span>
+                )}
               </div>
 
               {chartType === 'bar' ? (
@@ -725,7 +911,7 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
                     return (
                       <div key={row.groupKey} className="space-y-1">
                         <div className="flex items-center justify-between gap-2 text-xs">
-                          <span className="font-bold text-[#0d3a57] truncate max-w-[60%]">
+                          <span className="font-bold text-[#0d3a57] truncate max-w-[65%]">
                             {row.groupKey}
                           </span>
                           <span
@@ -755,7 +941,6 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
                     viewBox={`0 0 ${Math.max(520, chartRows.length * 64)} 220`}
                     className="w-full h-52 min-w-[460px]"
                   >
-                    {/* Grid lines */}
                     {[0, 0.25, 0.5, 0.75, 1].map((t) => {
                       const y = 20 + t * 150;
                       return (
@@ -770,7 +955,6 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
                         />
                       );
                     })}
-                    {/* Polyline */}
                     <polyline
                       fill="none"
                       stroke="#118cd1"
@@ -791,7 +975,6 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
                         })
                         .join(' ')}
                     />
-                    {/* Points & Labels */}
                     {chartRows.map((row, idx) => {
                       const x =
                         44 +
@@ -814,7 +997,10 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
                             fontWeight="700"
                             fill="#0d3a57"
                           >
-                            {formatMetricValue(row.values[primaryMetricKey] || 0, primaryMetricDef?.format)}
+                            {formatMetricValue(
+                              row.values[primaryMetricKey] || 0,
+                              primaryMetricDef?.format
+                            )}
                           </text>
                           <text
                             x={x}
@@ -835,7 +1021,7 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
             </div>
           )}
 
-          {/* Data Summary Table */}
+          {/* Data / Matrix Pivot Table */}
           <div className="bg-white rounded-2xl shadow-sm border border-[#eae3cf] overflow-hidden">
             {sortedRows.length === 0 ? (
               <div className="py-12 px-4 text-center text-xs text-[#6b8799]">
@@ -846,70 +1032,214 @@ export const ReportBuilderView: React.FC<Props> = ({ state, onUpdateState }) => 
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="bg-[#fef9ec] border-b border-[#eae3cf] text-[#0d3a57]">
-                      <th className="text-left px-4 py-3 font-black">
-                        <button
-                          type="button"
-                          onClick={() => handleSort('__group__')}
-                          className="inline-flex items-center gap-1 cursor-pointer hover:text-[#118cd1]"
-                        >
-                          <span>{activeGroupDef?.label || 'กลุ่ม'}</span>
-                          <ArrowUpDown className="w-3 h-3 opacity-60" />
-                        </button>
-                      </th>
-                      {metricFields.map((m) => {
-                        const key = `${m.field}:${m.agg}`;
-                        const def = fieldById.get(m.field);
-                        return (
-                          <th key={key} className="text-right px-4 py-3 font-black whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={() => handleSort(key)}
-                              className="inline-flex items-center gap-1 cursor-pointer hover:text-[#118cd1]"
-                            >
-                              <span>
-                                {def?.label || m.field} ({AGG_LABELS[m.agg]})
-                              </span>
-                              <ArrowUpDown className="w-3 h-3 opacity-60" />
-                            </button>
-                          </th>
-                        );
-                      })}
+                      {rowGroupLabels.map((lbl, idx) => (
+                        <th key={idx} className="text-left px-3.5 py-3 font-black whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => handleSort(`__row_:${idx}`)}
+                            className="inline-flex items-center gap-1 cursor-pointer hover:text-[#118cd1]"
+                          >
+                            <span>{lbl}</span>
+                            <ArrowUpDown className="w-3 h-3 opacity-60" />
+                          </button>
+                        </th>
+                      ))}
+
+                      {hasPivot
+                        ? (
+                          <>
+                            {result.columnGroups.map((cg) =>
+                              metricFields.map((m) => {
+                                const mKey = `${m.field}:${m.agg}`;
+                                const def = fieldById.get(m.field);
+                                return (
+                                  <th
+                                    key={`${cg.colKey}__${mKey}`}
+                                    className="text-right px-3 py-3 font-black whitespace-nowrap border-l border-[#eae3cf]/60"
+                                  >
+                                    <div className="text-violet-800">{cg.colKey}</div>
+                                    {metricFields.length > 1 && (
+                                      <div className="text-[10px] font-bold text-[#6b8799]">
+                                        {def?.label || m.field}
+                                      </div>
+                                    )}
+                                  </th>
+                                );
+                              })
+                            )}
+                            {metricFields.map((m) => {
+                              const key = `${m.field}:${m.agg}`;
+                              const def = fieldById.get(m.field);
+                              return (
+                                <th
+                                  key={`rowtotal__${key}`}
+                                  className="text-right px-3.5 py-3 font-black whitespace-nowrap bg-[#f7efda] border-l border-[#eae3cf]"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSort(key)}
+                                    className="inline-flex items-center gap-1 cursor-pointer hover:text-[#118cd1]"
+                                  >
+                                    <span>รวม {def?.label || m.field}</span>
+                                    <ArrowUpDown className="w-3 h-3 opacity-60" />
+                                  </button>
+                                </th>
+                              );
+                            })}
+                          </>
+                        )
+                        : metricFields.map((m) => {
+                            const key = `${m.field}:${m.agg}`;
+                            const def = fieldById.get(m.field);
+                            return (
+                              <th
+                                key={key}
+                                className="text-right px-4 py-3 font-black whitespace-nowrap"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => handleSort(key)}
+                                  className="inline-flex items-center gap-1 cursor-pointer hover:text-[#118cd1]"
+                                >
+                                  <span>
+                                    {def?.label || m.field} ({AGG_LABELS[m.agg]})
+                                  </span>
+                                  <ArrowUpDown className="w-3 h-3 opacity-60" />
+                                </button>
+                              </th>
+                            );
+                          })}
                     </tr>
                   </thead>
+
                   <tbody className="divide-y divide-[#eae3cf]/60">
                     {sortedRows.map((row) => (
                       <tr key={row.groupKey} className="hover:bg-[#fef9ec]/50 transition">
-                        <td className="px-4 py-2.5 font-bold text-[#0d3a57]">{row.groupKey}</td>
-                        {metricFields.map((m) => {
-                          const key = `${m.field}:${m.agg}`;
-                          const def = fieldById.get(m.field);
-                          const val = row.values[key] || 0;
-                          return (
-                            <td
-                              key={key}
-                              className={`px-4 py-2.5 text-right font-extrabold whitespace-nowrap ${
-                                val < 0 ? 'text-rose-600' : 'text-[#0d3a57]'
-                              }`}
-                            >
-                              {formatMetricValue(val, def?.format)}
-                            </td>
-                          );
-                        })}
+                        {row.groupParts.map((part, idx) => (
+                          <td
+                            key={idx}
+                            className={`px-3.5 py-2.5 whitespace-nowrap ${
+                              idx === 0
+                                ? 'font-extrabold text-[#0d3a57]'
+                                : 'font-semibold text-[#4a6678]'
+                            }`}
+                          >
+                            {part}
+                          </td>
+                        ))}
+
+                        {hasPivot
+                          ? (
+                            <>
+                              {result.columnGroups.map((cg) =>
+                                metricFields.map((m) => {
+                                  const mKey = `${m.field}:${m.agg}`;
+                                  const def = fieldById.get(m.field);
+                                  const val = row.pivotValues[cg.colKey]?.[mKey] ?? 0;
+                                  return (
+                                    <td
+                                      key={`${cg.colKey}__${mKey}`}
+                                      className={`px-3 py-2.5 text-right font-bold whitespace-nowrap border-l border-[#eae3cf]/40 ${
+                                        val === 0
+                                          ? 'text-[#b5c2cb]'
+                                          : val < 0
+                                            ? 'text-rose-600'
+                                            : 'text-[#0d3a57]'
+                                      }`}
+                                    >
+                                      {val === 0 ? '-' : formatMetricValue(val, def?.format)}
+                                    </td>
+                                  );
+                                })
+                              )}
+                              {metricFields.map((m) => {
+                                const key = `${m.field}:${m.agg}`;
+                                const def = fieldById.get(m.field);
+                                const val = row.values[key] ?? 0;
+                                return (
+                                  <td
+                                    key={`rowtotal__${key}`}
+                                    className={`px-3.5 py-2.5 text-right font-black whitespace-nowrap bg-[#fef9ec]/70 border-l border-[#eae3cf] ${
+                                      val < 0 ? 'text-rose-600' : 'text-[#0d3a57]'
+                                    }`}
+                                  >
+                                    {formatMetricValue(val, def?.format)}
+                                  </td>
+                                );
+                              })}
+                            </>
+                          )
+                          : metricFields.map((m) => {
+                              const key = `${m.field}:${m.agg}`;
+                              const def = fieldById.get(m.field);
+                              const val = row.values[key] || 0;
+                              return (
+                                <td
+                                  key={key}
+                                  className={`px-4 py-2.5 text-right font-extrabold whitespace-nowrap ${
+                                    val < 0 ? 'text-rose-600' : 'text-[#0d3a57]'
+                                  }`}
+                                >
+                                  {formatMetricValue(val, def?.format)}
+                                </td>
+                              );
+                            })}
                       </tr>
                     ))}
                   </tbody>
+
                   <tfoot>
                     <tr className="bg-[#fef9ec] border-t-2 border-[#eae3cf] font-black text-[#0d3a57]">
-                      <td className="px-4 py-3">รวมทั้งหมด ({sortedRows.length})</td>
-                      {metricFields.map((m) => {
-                        const key = `${m.field}:${m.agg}`;
-                        const def = fieldById.get(m.field);
-                        return (
-                          <td key={key} className="px-4 py-3 text-right whitespace-nowrap">
-                            {formatMetricValue(result.totals[key] ?? 0, def?.format)}
-                          </td>
-                        );
-                      })}
+                      <td
+                        colSpan={rowGroupLabels.length}
+                        className="px-3.5 py-3 whitespace-nowrap"
+                      >
+                        รวมทั้งหมด ({sortedRows.length})
+                      </td>
+
+                      {hasPivot
+                        ? (
+                          <>
+                            {result.columnGroups.map((cg) =>
+                              metricFields.map((m) => {
+                                const mKey = `${m.field}:${m.agg}`;
+                                const def = fieldById.get(m.field);
+                                return (
+                                  <td
+                                    key={`coltotal__${cg.colKey}__${mKey}`}
+                                    className="px-3 py-3 text-right whitespace-nowrap border-l border-[#eae3cf]/60"
+                                  >
+                                    {formatMetricValue(
+                                      result.columnTotals[cg.colKey]?.[mKey] ?? 0,
+                                      def?.format
+                                    )}
+                                  </td>
+                                );
+                              })
+                            )}
+                            {metricFields.map((m) => {
+                              const key = `${m.field}:${m.agg}`;
+                              const def = fieldById.get(m.field);
+                              return (
+                                <td
+                                  key={`grand__${key}`}
+                                  className="px-3.5 py-3 text-right whitespace-nowrap bg-[#f7efda] border-l border-[#eae3cf]"
+                                >
+                                  {formatMetricValue(result.totals[key] ?? 0, def?.format)}
+                                </td>
+                              );
+                            })}
+                          </>
+                        )
+                        : metricFields.map((m) => {
+                            const key = `${m.field}:${m.agg}`;
+                            const def = fieldById.get(m.field);
+                            return (
+                              <td key={key} className="px-4 py-3 text-right whitespace-nowrap">
+                                {formatMetricValue(result.totals[key] ?? 0, def?.format)}
+                              </td>
+                            );
+                          })}
                     </tr>
                   </tfoot>
                 </table>

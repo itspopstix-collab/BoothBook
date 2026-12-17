@@ -194,12 +194,24 @@ export interface ReportFilterOptions {
 
 export interface ReportResultRow {
   groupKey: string;
+  groupParts: string[];
   rowCount: number;
+  /** Row total per metricKey (`field:agg`) */
   values: Record<string, number>;
+  /** Matrix/Pivot values: pivotValues[colKey][metricKey] */
+  pivotValues: Record<string, Record<string, number>>;
+}
+
+export interface ReportColumnGroup {
+  colKey: string;
+  colParts: string[];
 }
 
 export interface ReportRunResult {
   rows: ReportResultRow[];
+  columnGroups: ReportColumnGroup[];
+  /** Grand total per column group: columnTotals[colKey][metricKey] */
+  columnTotals: Record<string, Record<string, number>>;
   totals: Record<string, number>;
   rawRecordCount: number;
 }
@@ -365,36 +377,101 @@ function aggregateValues(
 export function runCustomReport(params: {
   state: AppDatabaseState;
   dataset: ReportDatasetType;
-  groupByField: string;
+  groupByRows: string[];
+  groupByColumns?: string[];
   metricFields: { field: string; agg: ReportAggregation }[];
   filters: ReportFilterOptions;
 }): ReportRunResult {
-  const { state, dataset, groupByField, metricFields, filters } = params;
+  const { state, dataset, metricFields, filters } = params;
+  const rowFields = (params.groupByRows || []).slice(0, 3);
+  const colFields = (params.groupByColumns || []).slice(0, 3);
   const raw = buildRawRecords(state, dataset, filters);
 
-  const grouped = new Map<string, RawRecord[]>();
+  const SEP = ' \u203A ';
+
+  const getPathParts = (rec: RawRecord, fields: string[]): string[] => {
+    if (fields.length === 0) return ['ทั้งหมด'];
+    return fields.map((f) => String(rec[f] ?? 'ไม่ระบุ').trim() || 'ไม่ระบุ');
+  };
+
+  // Group records by row path
+  const rowBuckets = new Map<string, { parts: string[]; records: RawRecord[] }>();
+  const colBuckets = new Map<string, { parts: string[]; records: RawRecord[] }>();
+
   for (const rec of raw) {
-    const key = String(rec[groupByField] ?? 'ไม่ระบุ').trim() || 'ไม่ระบุ';
-    const arr = grouped.get(key);
-    if (arr) arr.push(rec);
-    else grouped.set(key, [rec]);
+    const rParts = getPathParts(rec, rowFields);
+    const rKey = rParts.join(SEP);
+    const existingRow = rowBuckets.get(rKey);
+    if (existingRow) existingRow.records.push(rec);
+    else rowBuckets.set(rKey, { parts: rParts, records: [rec] });
+
+    if (colFields.length > 0) {
+      const cParts = getPathParts(rec, colFields);
+      const cKey = cParts.join(SEP);
+      const existingCol = colBuckets.get(cKey);
+      if (existingCol) existingCol.records.push(rec);
+      else colBuckets.set(cKey, { parts: cParts, records: [rec] });
+    }
+  }
+
+  const columnGroups: ReportColumnGroup[] = Array.from(colBuckets.entries())
+    .map(([colKey, info]) => ({ colKey, colParts: info.parts }))
+    .sort((a, b) => a.colKey.localeCompare(b.colKey));
+
+  const columnTotals: Record<string, Record<string, number>> = {};
+  for (const cg of columnGroups) {
+    const colRecs = colBuckets.get(cg.colKey)?.records || [];
+    columnTotals[cg.colKey] = {};
+    for (const m of metricFields) {
+      columnTotals[cg.colKey][`${m.field}:${m.agg}`] = aggregateValues(colRecs, m.field, m.agg);
+    }
   }
 
   const rows: ReportResultRow[] = [];
-  for (const [groupKey, list] of grouped.entries()) {
+  for (const [groupKey, info] of rowBuckets.entries()) {
     const values: Record<string, number> = {};
     for (const m of metricFields) {
-      values[`${m.field}:${m.agg}`] = aggregateValues(list, m.field, m.agg);
+      values[`${m.field}:${m.agg}`] = aggregateValues(info.records, m.field, m.agg);
     }
+
+    const pivotValues: Record<string, Record<string, number>> = {};
+    if (colFields.length > 0) {
+      // Partition this row's records by colKey
+      const cellMap = new Map<string, RawRecord[]>();
+      for (const rec of info.records) {
+        const cKey = getPathParts(rec, colFields).join(SEP);
+        const list = cellMap.get(cKey);
+        if (list) list.push(rec);
+        else cellMap.set(cKey, [rec]);
+      }
+      for (const cg of columnGroups) {
+        const cellRecs = cellMap.get(cg.colKey) || [];
+        pivotValues[cg.colKey] = {};
+        for (const m of metricFields) {
+          pivotValues[cg.colKey][`${m.field}:${m.agg}`] =
+            cellRecs.length > 0 ? aggregateValues(cellRecs, m.field, m.agg) : 0;
+        }
+      }
+    }
+
     rows.push({
       groupKey,
-      rowCount: list.length,
+      groupParts: info.parts,
+      rowCount: info.records.length,
       values,
+      pivotValues,
     });
   }
 
-  // เรียงตามเวลา (ถ้าจัดกลุ่มด้วยวันที่หรือชั่วโมง) มิฉะนั้นเรียงตามตัวเลขแรกจากมากไปน้อย
-  if (groupByField === 'date' || groupByField === 'startDate' || groupByField === 'hour') {
+  const primaryRowField = rowFields[0] || '';
+  if (
+    primaryRowField === 'date' ||
+    primaryRowField === 'startDate' ||
+    primaryRowField === 'hour'
+  ) {
+    rows.sort((a, b) => a.groupKey.localeCompare(b.groupKey));
+  } else if (rowFields.length > 1) {
+    // Multi-level rows: sort hierarchically by level 1 -> level 2 -> level 3
     rows.sort((a, b) => a.groupKey.localeCompare(b.groupKey));
   } else if (metricFields.length > 0) {
     const primaryKey = `${metricFields[0].field}:${metricFields[0].agg}`;
@@ -408,6 +485,8 @@ export function runCustomReport(params: {
 
   return {
     rows,
+    columnGroups,
+    columnTotals,
     totals,
     rawRecordCount: raw.length,
   };
@@ -415,24 +494,74 @@ export function runCustomReport(params: {
 
 export function exportReportToCsv(params: {
   reportName: string;
-  groupLabel: string;
+  rowGroupLabels: string[];
   metrics: { key: string; label: string }[];
   result: ReportRunResult;
 }): void {
-  const { reportName, groupLabel, metrics, result } = params;
+  const { reportName, rowGroupLabels, metrics, result } = params;
   const escapeCsv = (v: string | number) => {
     const s = String(v ?? '');
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  const header = [groupLabel, ...metrics.map((m) => m.label)].map(escapeCsv).join(',');
-  const bodyLines = result.rows.map((row) =>
-    [row.groupKey, ...metrics.map((m) => row.values[m.key] ?? 0)].map(escapeCsv).join(',')
-  );
-  const totalLine = ['รวมทั้งหมด', ...metrics.map((m) => result.totals[m.key] ?? 0)]
-    .map(escapeCsv)
-    .join(',');
 
-  const csv = '\uFEFF' + [header, ...bodyLines, totalLine].join('\n');
+  const hasPivot = result.columnGroups.length > 0;
+  const rowCols = rowGroupLabels.length > 0 ? rowGroupLabels : ['กลุ่ม'];
+
+  const headerCells: string[] = [...rowCols];
+  if (hasPivot) {
+    for (const cg of result.columnGroups) {
+      for (const m of metrics) {
+        headerCells.push(metrics.length === 1 ? `${cg.colKey} (${m.label})` : `${cg.colKey} · ${m.label}`);
+      }
+    }
+    for (const m of metrics) {
+      headerCells.push(`รวม ${m.label}`);
+    }
+  } else {
+    for (const m of metrics) {
+      headerCells.push(m.label);
+    }
+  }
+
+  const bodyLines = result.rows.map((row) => {
+    const cells: (string | number)[] = [...row.groupParts];
+    if (hasPivot) {
+      for (const cg of result.columnGroups) {
+        for (const m of metrics) {
+          cells.push(row.pivotValues[cg.colKey]?.[m.key] ?? 0);
+        }
+      }
+      for (const m of metrics) {
+        cells.push(row.values[m.key] ?? 0);
+      }
+    } else {
+      for (const m of metrics) {
+        cells.push(row.values[m.key] ?? 0);
+      }
+    }
+    return cells.map(escapeCsv).join(',');
+  });
+
+  const totalCells: (string | number)[] = [
+    'รวมทั้งหมด',
+    ...Array(Math.max(0, rowCols.length - 1)).fill(''),
+  ];
+  if (hasPivot) {
+    for (const cg of result.columnGroups) {
+      for (const m of metrics) {
+        totalCells.push(result.columnTotals[cg.colKey]?.[m.key] ?? 0);
+      }
+    }
+    for (const m of metrics) {
+      totalCells.push(result.totals[m.key] ?? 0);
+    }
+  } else {
+    for (const m of metrics) {
+      totalCells.push(result.totals[m.key] ?? 0);
+    }
+  }
+
+  const csv = '\uFEFF' + [headerCells.map(escapeCsv).join(','), ...bodyLines, totalCells.map(escapeCsv).join(',')].join('\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

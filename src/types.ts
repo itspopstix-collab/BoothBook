@@ -503,7 +503,12 @@ export interface SavedReportConfig {
   id: string;
   name: string;
   dataset: ReportDatasetType;
-  groupByField: string;
+  /** Legacy single-level group field (fallback if groupByRows is absent) */
+  groupByField?: string;
+  /** Group By Rows (X-axis), up to 3 levels */
+  groupByRows?: string[];
+  /** Group By Columns (Y-axis / Pivot), up to 3 levels */
+  groupByColumns?: string[];
   metricFields: { field: string; agg: ReportAggregation }[];
   chartType: ReportChartType;
   filterEventId?: string;
